@@ -22,7 +22,7 @@ jobs:
       version_file: 'pyliveatc/version.py'
       update_changelog: true
       publish_prerelease: true
-      propose_release: true
+      propose_release: false
       changelog_max_issues: 50
-      publish_pypi: true
+      publish_pypi: false
       notify_matrix: true
