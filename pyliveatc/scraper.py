@@ -182,12 +182,19 @@ def parse_search_html(html: str) -> List[Feed]:
     return _parse_stations(html)
 
 
+def _is_station_without_feeds(html: str) -> bool:
+    """A page with the table of a station and no trace of a feed."""
+    station = re.search(r"<strong>\s*ICAO:\s*</strong>", html)
+    marks = ("freqTable", "Feed Status", "/archive.php?m=", ".pls", "myHTML5Popup('")
+    return bool(station) and not any(mark in html for mark in marks)
+
+
 def search(icao: str, transport: Optional[Transport] = None) -> List[Feed]:
     t = transport or default_transport()
     html = t.get_text("/search/", params={"icao": icao.upper()})
     feeds = parse_search_html(require_liveatc_page(html))
-    if not feeds and "/archive.php?m=" in html:
-        raise UnexpectedPageError(f"no feed read from a search page that links to one: {icao!r}")
+    if not feeds and not _is_station_without_feeds(html):
+        raise UnexpectedPageError(f"no feed read from the search page for {icao!r}")
     return feeds
 
 

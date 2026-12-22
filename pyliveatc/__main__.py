@@ -17,7 +17,7 @@ from . import (
     FEED_TYPES, download_range, export_all, fetch_archive_listing,
     fetch_feedindex, fetch_topfeeds, search,
 )
-from .transport import UnexpectedPageError
+from .transport import TransportError, UnexpectedPageError
 
 
 def cmd_search(args):
@@ -125,7 +125,7 @@ def main():
     }
     try:
         dispatch[args.cmd](args)
-    except (requests.RequestException, UnexpectedPageError) as exc:
+    except (requests.HTTPError, TransportError, UnexpectedPageError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(1)
 

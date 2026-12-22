@@ -3,6 +3,7 @@ from .version import __version__
 from .models import ArchiveFile, Feed, Frequency, TopFeed
 from .transport import (
     Transport,
+    TransportError,
     UnexpectedPageError,
     default_transport,
     reset_default_transport,
@@ -42,7 +43,7 @@ __all__ = [
     # models
     "ArchiveFile", "Feed", "Frequency", "TopFeed",
     # transport
-    "Transport", "UnexpectedPageError", "default_transport", "reset_default_transport", "set_delay",
+    "Transport", "TransportError", "UnexpectedPageError", "default_transport", "reset_default_transport", "set_delay",
     # scraper
     "FEED_TYPES",
     "fetch_feedindex", "fetch_topfeeds", "get_stream_url", "iter_all_feeds",

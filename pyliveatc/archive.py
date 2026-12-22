@@ -27,7 +27,8 @@ import requests
 from bs4 import BeautifulSoup
 
 from .models import ArchiveFile
-from .transport import ARCHIVE_BASE, Transport, UnexpectedPageError, default_transport, require_liveatc_page
+from .transport import (ARCHIVE_BASE, Transport, UnexpectedPageError, default_transport,
+                        network, require_liveatc_page)
 
 _ARCHIVE_FILE_RE = re.compile(
     r"([a-zA-Z0-9_]+)-(\d{8})-(\d{4}Z)\.mp3", re.IGNORECASE
@@ -143,14 +144,20 @@ def build_archive_url(mount_id: str, date: str, time_z: str) -> str:
     return f"{ARCHIVE_BASE}/{mount_id}/{filename}"
 
 
-def _is_page(start: bytes, content_type: str) -> bool:
-    return content_type.lower().startswith("text/") or start.lstrip().startswith((b"<", b"Link Required"))
+#: An ID3 tag or the header of an MPEG layer III frame.
+_MP3_START = re.compile(rb"ID3|\xff[\xe2\xe3\xf2\xf3\xfa\xfb]")
 
 
-def _is_audio(data: bytes) -> bool:
-    """An ID3 tag, an MP4 header, or an MPEG frame near the start: a cut of a
+def _is_audio(data: bytes, content_type: str) -> bool:
+    """MP3 at the first byte is audio, whatever its label. Else it must not be
+    text, and needs an MP4 header or an MPEG frame near the start: a cut of a
     stream can start inside a frame."""
-    return data[:3] == b"ID3" or data[4:8] == b"ftyp" or bool(re.search(rb"\xff[\xe0-\xff]", data[:4096]))
+    if _MP3_START.match(data):
+        return True
+    if content_type.lower().startswith(("text/", "application/json")) \
+            or data.lstrip().startswith((b"<", b"{", b"Link Required")):
+        return False
+    return data[4:8] == b"ftyp" or bool(re.search(rb"\xff[\xe0-\xff]", data[:4096]))
 
 
 def download_archive_file(archive_file: ArchiveFile,
@@ -165,29 +172,43 @@ def download_archive_file(archive_file: ArchiveFile,
     resp = t.get(archive_file.url)
     resp.raise_for_status()
     data, content_type = resp.content, resp.headers.get("Content-Type", "")
-    if _is_page(data[:100], content_type) or not _is_audio(data):
+    if not _is_audio(data, content_type):
         raise UnexpectedPageError(f"no audio at {archive_file.url} ({content_type}): {data[:60]!r}")
     out_path.write_bytes(data)
     return out_path
 
 
-def _record(resp, dest: Path, seconds: int) -> int:
-    """Write the stream of *resp* to *dest* for *seconds*; returns the bytes written."""
-    resp.raise_for_status()
-    content_type = resp.headers.get("Content-Type", "")
-    chunks = (c for c in resp.iter_content(chunk_size=4096) if c)
-    first = next(chunks, b"")
-    if not first or _is_page(first[:100], content_type):
+def _record(session, url: str, dest: Path, seconds: int) -> int:
+    """Write the stream at *url* to *dest* for *seconds*; returns the bytes written.
+
+    A failed recording leaves *dest* as it was.
+    """
+    with network(url):
+        resp = session.get(url, stream=True)
+        resp.raise_for_status()
+        content_type = resp.headers.get("Content-Type", "")
+        chunks = (c for c in resp.iter_content(chunk_size=4096) if c)
+        first = b""
+        for chunk in chunks:
+            first += chunk
+            if len(first) >= 4096:
+                break
+    if not _is_audio(first, content_type):
         resp.close()
         raise UnexpectedPageError(f"no audio stream ({content_type}): {first[:60]!r}")
     deadline = time.monotonic() + seconds
-    with open(dest, "wb") as fh:
-        total = fh.write(first)
-        for chunk in chunks:
-            total += fh.write(chunk)
-            if time.monotonic() >= deadline:
-                break
-    resp.close()
+    part = dest.with_name(dest.name + ".part")
+    try:
+        with open(part, "wb") as fh, network(url):
+            total = fh.write(first)
+            for chunk in chunks:
+                total += fh.write(chunk)
+                if time.monotonic() >= deadline:
+                    break
+        part.replace(dest)
+    finally:
+        part.unlink(missing_ok=True)
+        resp.close()
     return total
 
 
@@ -212,7 +233,7 @@ def stream_live(mount_id: str, dest_path: str, seconds: int = 30,
         session = (transport or default_transport()).session
     else:
         session = CurlSession(impersonate="chrome")
-    return _record(session.get(url, stream=True), dest, seconds)
+    return _record(session, url, dest, seconds)
 
 
 def download_range(mount_id: str,

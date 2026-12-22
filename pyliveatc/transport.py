@@ -24,7 +24,10 @@ Access notes:
 import os
 import re
 import time
+from contextlib import contextmanager
 from typing import Optional
+
+import requests
 
 BASE_URL = "https://www.liveatc.net"
 ARCHIVE_BASE = "https://archive.liveatc.net"
@@ -41,6 +44,22 @@ _default_transport: Optional["Transport"] = None
 class UnexpectedPageError(RuntimeError):
     """The server answered, but not with what was asked for: a bot challenge, a
     "Link Required" page, or a page with new markup."""
+
+
+class TransportError(RuntimeError):
+    """No answer arrived: a refused connection, a time out, a cut download or a
+    bot challenge. An HTTP error status raises :class:`requests.HTTPError`."""
+
+
+@contextmanager
+def network(url: str):
+    """Raise :class:`TransportError` for a failure of the request inside."""
+    try:
+        yield
+    except (requests.HTTPError, UnexpectedPageError):
+        raise
+    except Exception as exc:  # requests and curl_cffi share no base class
+        raise TransportError(f"{url}: {exc}") from exc
 
 
 def require_liveatc_page(html: str) -> str:
@@ -123,7 +142,8 @@ class Transport:
     def get(self, path: str, params=None, base: str = BASE_URL, **kwargs):
         _throttle()
         url = base + path if path.startswith("/") else path
-        return self.session.get(url, params=params, **kwargs)
+        with network(url):
+            return self.session.get(url, params=params, **kwargs)
 
     def get_text(self, path: str, params=None, base: str = BASE_URL, **kwargs) -> str:
         r = self.get(path, params=params, base=base, **kwargs)
@@ -132,9 +152,10 @@ class Transport:
 
     def get_bytes(self, url: str, **kwargs) -> bytes:
         _throttle()
-        r = self.session.get(url, **kwargs)
-        r.raise_for_status()
-        return r.content
+        with network(url):
+            r = self.session.get(url, **kwargs)
+            r.raise_for_status()
+            return r.content
 
     def get_cf_cookies(self) -> dict:
         """Return Cloudflare clearance cookies from the current session.
@@ -155,11 +176,10 @@ class Transport:
         on d.liveatc.net.  Falls back to the configured session if curl_cffi is
         unavailable.
         """
-        try:
-            from curl_cffi.requests import Session as CurlSession
+        def read(session) -> bytes:
             _throttle()
-            with CurlSession(impersonate="chrome") as cs:
-                r = cs.get(url, stream=True, **kwargs)
+            with network(url):
+                r = session.get(url, stream=True, **kwargs)
                 r.raise_for_status()
                 chunks = []
                 got = 0
@@ -169,21 +189,14 @@ class Transport:
                     if got >= nbytes:
                         break
                 r.close()
-                return b"".join(chunks)[:nbytes]
+            return b"".join(chunks)[:nbytes]
+
+        try:
+            from curl_cffi.requests import Session as CurlSession
         except ImportError:
-            pass
-        _throttle()
-        r = self.session.get(url, stream=True, **kwargs)
-        r.raise_for_status()
-        chunks = []
-        got = 0
-        for chunk in r.iter_content(chunk_size=min(nbytes, 8192)):
-            chunks.append(chunk)
-            got += len(chunk)
-            if got >= nbytes:
-                break
-        r.close()
-        return b"".join(chunks)[:nbytes]
+            return read(self.session)
+        with CurlSession(impersonate="chrome") as cs:
+            return read(cs)
 
     def close(self) -> None:
         if self._session is not None:

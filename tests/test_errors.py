@@ -77,8 +77,29 @@ def test_a_list_that_is_never_empty_raises_when_nothing_is_read(call):
         CALLS[call](_page("<title>Feeds | LiveATC.net</title><div>new markup</div>"))
 
 
-def test_a_search_for_an_unknown_code_is_empty():
-    assert CALLS["search"](_page("<title>Airport Detail: ZZZZ | LiveATC.net</title>")) == []
+STATION = ('<title>Airport Detail: KXYZ | LiveATC.net</title>'
+           '<table class="body"><tr><td><strong>ICAO: </strong>KXYZ</td></tr></table>')
+
+
+def test_a_station_with_no_feed_is_empty():
+    assert CALLS["search"](_page(STATION)) == []
+
+
+@pytest.mark.parametrize("page", [
+    "<title>Access denied | www.liveatc.net used Cloudflare to restrict access</title>",
+    "<title>Airport Detail: KJFK | LiveATC.net</title>",
+    STATION + '<table class="freqTable"></table><a href="/new-archive/kxyz">a</a>',
+    STATION + '<tr><td><strong>Feed Status:</strong> UP</td></tr>',
+], ids=["refused", "title-only", "changed-links", "feed-status"])
+def test_a_search_page_without_a_read_feed_raises(page):
+    with pytest.raises(transport.UnexpectedPageError):
+        CALLS["search"](_page(page))
+
+
+def test_the_real_search_page_with_changed_links_raises(search_kjfk_live_html):
+    page = search_kjfk_live_html.replace("/archive.php?m=", "/listen/")
+    with pytest.raises(transport.UnexpectedPageError):
+        CALLS["search"](_page(page))
 
 
 @pytest.mark.parametrize("code", [403, 503])
@@ -133,9 +154,10 @@ def test_a_half_hour_that_is_not_there_is_skipped(tmp_path):
 @pytest.mark.parametrize("body, content_type", [
     (b"Link Required", "text/html"),
     (b"Link Required", "audio/mpeg"),
-    (MP3, "text/html"),
+    (b'{"error":"Link Required"}', "application/json"),
+    (bytes(100) + MP3, "text/plain"),
     (b"", "audio/mpeg"),
-], ids=["page", "page-labelled-audio", "text-type", "empty"])
+], ids=["page", "page-labelled-audio", "json", "noise-labelled-text", "empty"])
 def test_a_download_that_is_not_audio_leaves_no_file(tmp_path, body, content_type):
     t = _transport(lambda url, params: _response(body=body, content_type=content_type))
     with pytest.raises(transport.UnexpectedPageError):
@@ -151,8 +173,10 @@ def test_audio_is_saved(tmp_path, data):
     assert archive.download_archive_file(item, str(tmp_path), transport=t).read_bytes() == data
 
 
-@pytest.mark.parametrize("body, content_type", [(b"<html>blocked</html>", "text/html"), (b"", "audio/mpeg")],
-                         ids=["page", "nothing"])
+@pytest.mark.parametrize("body, content_type", [
+    (b"<html>blocked</html>", "text/html"), (b"", "audio/mpeg"),
+    (b'{"error":"Link Required"}', "application/json"),
+], ids=["page", "nothing", "json"])
 def test_a_live_recording_that_is_not_audio_leaves_no_file(tmp_path, monkeypatch, body, content_type):
     monkeypatch.setitem(__import__("sys").modules, "curl_cffi.requests", None)
     t = _transport(lambda url, params: _response(body=body, content_type=content_type))
@@ -180,3 +204,57 @@ def test_a_search_page_with_new_markup_is_not_an_empty_result():
     page = '<title>Airport Detail: KJFK | LiveATC.net</title><a href="/archive.php?m=kjfk_gnd">a</a>'
     with pytest.raises(transport.UnexpectedPageError):
         CALLS["search"](_page(page))
+
+
+@pytest.mark.parametrize("data", [MP3, b"ID3\x04\x00" + bytes(20)], ids=["frame", "id3"])
+def test_an_mp3_labelled_as_text_is_saved(tmp_path, data):
+    t = _transport(lambda url, params: _response(body=data, content_type="text/plain"))
+    item = ArchiveFile(mount_id="k", filename="k.mp3", date="d", time="t", url="https://archive.liveatc.net/k.mp3")
+    assert archive.download_archive_file(item, str(tmp_path), transport=t).read_bytes() == data
+
+
+class CurlError(Exception):
+    """Like the error of curl_cffi: not a requests exception."""
+
+
+def _refused(url, params):
+    raise CurlError("(7) Failed to connect")
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_refused_connection_raises_the_library_error(call):
+    with pytest.raises(transport.TransportError, match="Failed to connect"):
+        CALLS[call](_transport(_refused))
+
+
+class _Cut:
+    headers = {"Content-Type": "audio/mpeg"}
+
+    def raise_for_status(self):
+        pass
+
+    def close(self):
+        pass
+
+    def iter_content(self, chunk_size):
+        yield MP3 * 20
+        raise CurlError("(18) transfer closed")
+
+
+def test_a_cut_recording_raises_and_keeps_the_old_file(tmp_path, monkeypatch):
+    monkeypatch.setitem(__import__("sys").modules, "curl_cffi.requests", None)
+    out = tmp_path / "a.mp3"
+    out.write_bytes(b"old")
+    t = _transport(lambda url, params: _Cut())
+    with pytest.raises(transport.TransportError, match="transfer closed"):
+        archive.stream_live("kjfk_gnd", str(out), seconds=5, transport=t)
+    assert [p.name for p in tmp_path.iterdir()] == ["a.mp3"] and out.read_bytes() == b"old"
+
+
+def test_the_command_line_reports_a_refused_connection(monkeypatch, capsys):
+    monkeypatch.setattr(transport, "_default_transport", _transport(_refused))
+    monkeypatch.setattr("sys.argv", ["pyliveatc", "search", "KJFK"])
+    with pytest.raises(SystemExit) as stop:
+        main()
+    assert stop.value.code == 1
+    assert "Failed to connect" in capsys.readouterr().err
