@@ -11,10 +11,13 @@ Commands:
 import argparse
 import sys
 
+import requests
+
 from . import (
     FEED_TYPES, download_range, export_all, fetch_archive_listing,
     fetch_feedindex, fetch_topfeeds, search,
 )
+from .transport import UnexpectedPageError
 
 
 def cmd_search(args):
@@ -51,9 +54,6 @@ def cmd_feedindex(args):
 
 def cmd_archive(args):
     files = fetch_archive_listing(args.mount_id)
-    if not files:
-        print(f"No archive files found for {args.mount_id}")
-        return
     for af in files:
         print(f"  {af.filename}  {af.url}")
     print(f"\n{len(files)} files")
@@ -123,7 +123,11 @@ def main():
         "download": cmd_download,
         "dataset": cmd_dataset,
     }
-    dispatch[args.cmd](args)
+    try:
+        dispatch[args.cmd](args)
+    except (requests.RequestException, UnexpectedPageError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

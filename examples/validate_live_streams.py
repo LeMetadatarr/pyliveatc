@@ -69,7 +69,11 @@ def main():
 
         # Resolve the real streaming server via hlisten.php
         print(f"  Resolving stream URL …")
-        stream_url = pyliveatc.get_stream_url(feed.mount_id, feed.icao, transport=t)
+        try:
+            stream_url = pyliveatc.get_stream_url(feed.mount_id, feed.icao, transport=t)
+        except Exception as exc:
+            print(f"  hlisten.php failed: {exc}")
+            stream_url = None
         if stream_url:
             print(f"  Stream URL : {stream_url}")
         else:

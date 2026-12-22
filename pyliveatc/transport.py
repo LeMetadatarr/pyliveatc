@@ -22,6 +22,7 @@ Access notes:
     that can solve the Turnstile widget and submit the archive form.
 """
 import os
+import re
 import time
 from typing import Optional
 
@@ -35,6 +36,19 @@ _DEFAULT_DELAY = float(os.environ.get(f"{_ENV}DELAY", "1.5"))
 _last_request: float = 0.0
 _min_delay: float = _DEFAULT_DELAY
 _default_transport: Optional["Transport"] = None
+
+
+class UnexpectedPageError(RuntimeError):
+    """The server answered, but not with what was asked for: a bot challenge, a
+    "Link Required" page, or a page with new markup."""
+
+
+def require_liveatc_page(html: str) -> str:
+    """*html*, if its title names LiveATC, as each page of the site does."""
+    title = re.search(r"<title[^<>]*>([^<]*)", html, re.IGNORECASE)
+    if not title or "liveatc" not in title.group(1).lower():
+        raise UnexpectedPageError(f"not a LiveATC page, title: {title.group(1).strip() if title else None!r}")
+    return html
 
 
 def _strip_v1(url: str) -> str:

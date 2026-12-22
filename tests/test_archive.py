@@ -1,5 +1,8 @@
 from pyliveatc.archive import build_archive_url, list_archive_facilities, parse_archive_html
+import pytest
 from bs4 import BeautifulSoup
+
+from pyliveatc.transport import UnexpectedPageError
 
 
 def test_parse_archive_html(archive_html):
@@ -74,9 +77,10 @@ def test_list_archive_facilities_uses_transport(archive_kjfk_gnd_live_html):
     assert facilities[0]["display_name"]
 
 
-def test_list_archive_facilities_empty_page():
+def test_list_archive_facilities_page_without_a_list_raises():
     class _StubTransport:
         def get_text(self, path, params=None, **kwargs):
-            return "<html><body>no form here</body></html>"
+            return "<title>ATC Audio Archives | LiveATC.net</title><body>no form here</body>"
 
-    assert list_archive_facilities(transport=_StubTransport()) == []
+    with pytest.raises(UnexpectedPageError):
+        list_archive_facilities(transport=_StubTransport())
