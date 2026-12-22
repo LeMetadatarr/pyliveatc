@@ -1,6 +1,8 @@
 """A server error or an odd page raises; it never becomes an empty result. No network."""
 import json
 import pathlib
+import sys
+import types
 
 import pytest
 import requests
@@ -370,7 +372,9 @@ def test_each_request_has_a_time_limit(tmp_path, monkeypatch, own, mine, expecte
 def test_a_curl_recording_has_the_time_limit(tmp_path, monkeypatch):
     session = Recorder()
     session.__dict__["timeout"] = 30  # the default of curl_cffi, not of the caller
-    monkeypatch.setattr("curl_cffi.requests.Session", lambda **kwargs: session)
+    # curl-cffi is an optional extra, so the module is made here
+    curl = types.SimpleNamespace(Session=lambda **kwargs: session)
+    monkeypatch.setitem(sys.modules, "curl_cffi.requests", curl)
     archive.stream_live("kjfk_gnd", str(tmp_path / "a.mp3"), seconds=0,
                         transport=transport.Transport(timeout=5))
     assert session.asked[0]["timeout"] == 5
