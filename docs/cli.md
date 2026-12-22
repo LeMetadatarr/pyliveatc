@@ -1,66 +1,29 @@
-# CLI Reference
-
-```
-python -m pyliveatc <command> [args]
-```
-
-## Commands
-
-### `search <ICAO>`
-
-Search feeds for an airport or ARTCC code.
+# Command line
+<!-- agent-hint
+covers: the commands of python -m pyliveatc
+source: pyliveatc/__main__.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: dataset.md
+-->
 
 ```bash
 python -m pyliveatc search KJFK
-python -m pyliveatc search EGLL
-python -m pyliveatc search ZNY       # New York ARTCC
-```
-
-### `topfeeds`
-
-Print the top-50 feeds by current listener count.
-
-```bash
 python -m pyliveatc topfeeds
-```
-
-### `feedindex [--type TYPE]`
-
-List feeds by category. `TYPE` defaults to `all`.
-
-```bash
-python -m pyliveatc feedindex --type class-b
 python -m pyliveatc feedindex --type international-eu
+python -m pyliveatc dataset --out ./data --types class-b
 ```
 
-Available types: `all`, `class-b`, `class-d`, `us-artcc`, `international-eu`, `international-as`, `hf`, `canada`
+| Command | Result |
+| :--- | :--- |
+| `search <code>` | The feeds of an airport, with mount, stream address and frequencies |
+| `topfeeds` | The feeds with the most listeners |
+| `feedindex [--type TYPE]` | The feeds of one category, `all` by default |
+| `dataset [--out DIR] [--types TYPE ...]` | The [export](dataset.md). `DIR` is `./liveatc_data` by default |
+| `archive <mount_id>` | The files that the archive page lists. It fails on the current site ([issue 16](https://github.com/LeMetadatarr/pyliveatc/issues/16)) |
+| `download <mount_id> --date YYYYMMDD [--hours H ...] [--dest DIR]` | The [archive download](audio.md#archive). Hours are UTC, `0` by default, and `DIR` is `./atc_audio` |
 
-### `archive <mount_id>`
-
-List available archive files for a mount point.
-
-```bash
-python -m pyliveatc archive kjfk_app
-```
-
-### `download <mount_id> --date DATE [--hours H...] [--dest DIR]`
-
-Download 30-minute archive segments.
-
-```bash
-python -m pyliveatc download kjfk_app --date 20260609 --hours 12 13 --dest ./audio
-```
-
-`--hours` accepts multiple UTC hours; each hour yields two 30-minute files (HH00Z + HH30Z).
-
-### `dataset [--out DIR] [--types TYPE...]`
-
-Export feeds to JSONL dataset files.
-
-```bash
-python -m pyliveatc dataset --out ./data --types class-b international-eu
-python -m pyliveatc dataset --out ./data   # exports all feed types
-```
+A request or page error prints `error:` and the cause, and the exit code is 1.
 
 ---
-[← Dataset](dataset.md) · [Home](README.md)
+[← Connection](connection.md) · [Home](index.md) · [Next →](dataset.md)

@@ -1,59 +1,59 @@
 # pyliveatc
+<!-- agent-hint
+covers: what pyliveatc is, how to install it and one first request
+source: pyliveatc/__init__.py, pyliveatc/scraper.py, pyliveatc/transport.py, pyproject.toml
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: docs/index.md
+-->
 
-pyliveatc is a Python client library for [LiveATC.net](https://www.liveatc.net). It finds and downloads live and archived Air Traffic Control audio feeds.
+pyliveatc is a Python client for [LiveATC.net](https://www.liveatc.net), which streams air traffic control radio. It searches feeds by airport code, lists feeds by category and by listener count, records a live stream and writes the feed catalogue to JSONL files. It needs no API key.
 
-## Features
+pyliveatc does not get archive files from the current site ([issue 16](https://github.com/LeMetadatarr/pyliveatc/issues/16)). It does not transcribe or play audio.
 
-- Search feeds by ICAO airport code or ARTCC code.
-- Browse top feeds by live listener count.
-- Browse feeds by category (Class B/D, ARTCC, Europe, Asia, HF, Canada).
-- List and download archived 30-minute MP3 segments.
-- Export the feed catalog and archive inventory to JSONL for ML and dataset use.
+You are responsible for the terms of [LiveATC.net](https://www.liveatc.net).
 
 ## Install
 
+You need Python 3.11 or later. Install from a clone. The project `pyliveatc` on PyPI is a package of another author, so `pip install pyliveatc` does not install this library.
+
 ```bash
-pip install pyliveatc
-pip install "pyliveatc[stealth]"   # recommended: curl-cffi TLS impersonation for CF bypass
+git clone https://github.com/LeMetadatarr/pyliveatc
+cd pyliveatc
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow .
 ```
 
-## Usage
+## Quickstart
+
+The output comes from [synthetic pages](docs/fixtures/README.md).
 
 ```python
-from pyliveatc import search, fetch_topfeeds, download_range
+import pyliveatc
 
-# Find feeds for an airport
-for feed in search("KJFK"):
-    print(feed.title, "-", feed.stream_url)
-
-# Top feeds by listeners
-for tf in fetch_topfeeds()[:5]:
-    print(f"#{tf.rank} {tf.title} ({tf.listener_count} listeners)")
-
-# Download last hour of approach audio
-paths = download_range("kjfk_app", "20260609", hours=[12], dest_dir="./audio")
+for feed in pyliveatc.search("kxxx"):
+    print(feed.title, feed.mount_id, "up" if feed.up else "down")
 ```
 
-## CLI
-
-```bash
-python -m pyliveatc search KJFK
-python -m pyliveatc topfeeds
-python -m pyliveatc feedindex --type international-eu
-python -m pyliveatc archive kjfk_app
-python -m pyliveatc download kjfk_app --date 20260609 --hours 12 --dest ./audio
-python -m pyliveatc dataset --out ./data --types class-b
+```text
+KXXX Example Tower kxxx_twr up
+KXXX Example Ground kxxx_gnd down
 ```
 
-## Docs
+## Documentation
 
-See [`docs/`](docs/) for the full API reference, usage examples, architecture notes, and dataset documentation.
+| Page | What you get there |
+| :--- | :--- |
+| [Documentation index](docs/index.md) | The reading order |
+| [Find feeds](docs/client.md) | Calls, fields, errors |
+| [Audio](docs/audio.md) | Live recording and the limits of the archive |
+| [Connection](docs/connection.md) | Delay, modes, time limits |
+| [Command line](docs/cli.md) | The commands |
+| [Datasets](docs/dataset.md) | The JSONL export |
 
-## Related projects
-
-- [LeMetadatarr/unblock_requests](https://github.com/LeMetadatarr/unblock_requests): the `requests.Session` subclass pyliveatc uses to bypass Cloudflare.
-- [LeMetadatarr/anon_requests](https://github.com/LeMetadatarr/anon_requests): the optional anonymity layer behind the `anon` extra's IP rotation.
+The scripts in [examples/](examples/) reach the live site.
 
 ## License
 
-Apache-2.0
+The code is Apache-2.0.

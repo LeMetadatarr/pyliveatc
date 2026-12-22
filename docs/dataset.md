@@ -1,55 +1,42 @@
-# Dataset
+# Datasets
+<!-- agent-hint
+covers: the JSONL export of the feed catalogue
+source: pyliveatc/dataset.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: client.md
+-->
 
-## Configs
+This page writes the feed catalogue to files. The example uses [synthetic pages](fixtures/README.md).
 
-### `feeds`: Feed metadata catalog
-
-One row per unique feed across all feed types.
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `mount_id` | str | Icecast mount point, e.g. `kjfk_app` |
-| `title` | str | Human feed name |
-| `icao` | str | 4-char ICAO prefix |
-| `up` | bool | Live at scrape time |
-| `stream_url` | str | `http://d.liveatc.net/{mount_id}` |
-| `archive_url` | str | Archive listing page URL |
-| `frequencies` | list[{title, frequency}] | Associated ATC frequencies |
-
-### `topfeeds`: Top-50 by listener count
-
-Adds `rank` (int) and `listener_count` (int) to the feeds schema.
-
-### `archives`: Archive file inventory
-
-One row per 30-minute MP3 segment (requires per-mount archive scraping).
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `mount_id` | str | |
-| `filename` | str | `{mount_id}-{YYYYMMDD}-{HHMM}Z.mp3` |
-| `date` | str | `YYYYMMDD` |
-| `time` | str | `HHMMZ` |
-| `url` | str | Direct CDN URL |
-
-## ML suitability
-
-- **Feed catalog**: maps airport code to frequency to ATC function. Use it for intent classification, for example "what frequency is JFK tower?"
-- **Archive audio**: 30-minute MP3 segments of real ATC radio. Use it for ASR fine-tuning, speaker diarization, radio-domain language modeling, and noise-robustness training.
-- **Listener counts**: a proxy for airport busyness. Use it as a feature for traffic-prediction models.
-
-## Export
+## Example
 
 ```python
-from pyliveatc.dataset import export_all
+import pyliveatc
 
-counts = export_all(
-    out_dir="./liveatc_data",
-    feed_types=["class-b", "international-eu"],
-)
-# writes: feeds_class_b.jsonl, feeds_international_eu.jsonl,
-#         feeds_all.jsonl, topfeeds.jsonl, manifest.json
+counts = pyliveatc.export_all("data", feed_types=["hf"])
+for name, rows in counts.items():
+    print(name, rows)
 ```
 
+```text
+feeds_hf.jsonl 2
+feeds_all.jsonl 2
+topfeeds.jsonl 1
+```
+
+`export_all(out_dir, feed_types=None, transport=None, include_topfeeds=True)` reads each category, then the top feeds. It writes one file for each category, `feeds_all.jsonl` without repeats, `topfeeds.jsonl` and `manifest.json`.
+
+A page that fails raises. The manifest is written last, so a folder with no `manifest.json` holds an incomplete export. A new run reads all pages again and replaces the files.
+
+## Fields
+
+| File | Fields of a row |
+| :--- | :--- |
+| `feeds_*.jsonl` | `mount_id`, `title`, `up`, `icao`, `stream_url`, `archive_url`, `frequencies` |
+| `topfeeds.jsonl` | `rank`, `mount_id`, `title`, `listener_count`, `up`, `icao`, `stream_url`, `frequencies` |
+
+`export_feeds_jsonl`, `export_topfeeds_jsonl` and `export_archives_jsonl` write objects that you have, and return the number of rows.
+
 ---
-[← Architecture](architecture.md) · [Home](README.md) · [CLI →](cli.md)
+[← Command line](cli.md) · [Home](index.md)
