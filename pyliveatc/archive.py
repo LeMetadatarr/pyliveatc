@@ -5,29 +5,26 @@ The /archive.php page has two <select> elements:
      facility key (e.g. "KJFK-GndTwr") — NOT the Icecast mount_id.
   2. time — "HHMM-HHMMZ" slot options for the current UTC date.
 
-Submitting the form returns short-lived signed URLs for:
+The form posts to /archive-response.php with a Cloudflare Turnstile token,
+which only a browser can make. The reply holds short-lived signed URLs for:
   - MP3: https://archive.liveatc.net/{key}/{filename}.mp3?md5=...&expires=...
   - M4A: https://www.liveatc.net/archive-cache/{filename}.m4a?md5=...&expires=...
 
-Direct CDN URLs (without md5/expires params) return "Link Required" — signed
-URLs from the form submission are required. The form is also guarded by
-Cloudflare Turnstile, requiring a real non-headless browser session.
-
-For bulk downloading, use examples/archive_scraper.py which runs inside the
-FlareSolverr Docker container (non-headless Chrome + Xvfb bypasses Turnstile).
-The build_archive_url() helper constructs the static URL pattern for reference
-but these URLs will be rejected by the server without signing.
+:func:`request_archive_file` submits the form with a token of the caller.
+URLs without md5/expires are rejected with "Link Required";
+build_archive_url() gives that unsigned form for reference only.
 """
+import html
 import re
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 import requests
 from bs4 import BeautifulSoup
 
 from .models import ArchiveFile
-from .transport import (ARCHIVE_BASE, Transport, UnexpectedPageError, default_transport,
+from .transport import (ARCHIVE_BASE, BASE_URL, Transport, UnexpectedPageError, default_transport,
                         network, require_liveatc_page)
 
 _ARCHIVE_FILE_RE = re.compile(
@@ -40,6 +37,10 @@ ARCHIVE_TIME_SLOTS = [
     for h in range(24)
     for m in (0, 30)
 ]
+
+
+_SIGNED_MP3 = re.compile(r'href="(https?://archive\.liveatc\.net/[^"]+\.mp3\?[^"]+)"')
+_SIGNED_M4A = re.compile(r'AUDIO_URL\s*=\s*"((?:\\/|/)archive-cache[^"]+\.m4a[^"]*)"')
 
 
 def parse_archive_html(html: str, mount_id: str) -> List[ArchiveFile]:
@@ -99,7 +100,7 @@ def fetch_archive_listing(mount_id: str,
 
     A page that lists none raises :class:`UnexpectedPageError`: the current
     site offers only a form there, so an empty list would say nothing about
-    what the archive holds.
+    what the archive holds. See :func:`request_archive_file` for that form.
     """
     t = transport or default_transport()
     html = t.get_text("/archive.php", params={"m": mount_id})
@@ -128,6 +129,46 @@ def list_archive_facilities(transport: Optional[Transport] = None) -> List[dict]
         {"display_name": o.get_text(strip=True), "facility_key": o.get("value", "")}
         for o in fac_sel.find_all("option")
     ]
+
+
+def request_archive_file(mount_id: str, date: str, time_z: str, turnstile_token: str,
+                         transport: Optional[Transport] = None) -> ArchiveFile:
+    """Submit the archive form and return the file with its signed URL.
+
+    Args:
+        mount_id: e.g. "kjfk_gnd"
+        date: "YYYYMMDD" (UTC)
+        time_z: "HHMMZ", one of :data:`ARCHIVE_TIME_SLOTS`
+        turnstile_token: the ``cf-turnstile-response`` of the widget on
+            /archive.php, from a browser. Each token serves one request.
+
+    A reply without a signed URL raises :class:`UnexpectedPageError`.
+    """
+    t = transport or default_transport()
+    page = require_liveatc_page(t.get_text("/archive.php", params={"m": mount_id}))
+    # the page of a mount selects its facility in the form
+    selected = BeautifulSoup(page, "lxml").select_one('select[name="facility"] option[selected]')
+    if selected is None:
+        raise UnexpectedPageError(f"/archive.php selects no facility for {mount_id!r}")
+    referer = f"/archive.php?m={mount_id}"
+    resp = t.post("/archive-response.php", {
+        "date": date,
+        "requrl": referer,
+        "facility": selected["value"],
+        "time": time_z,
+        "cf-turnstile-response": turnstile_token,
+    }, headers={"Referer": BASE_URL + referer})
+    resp.raise_for_status()
+    mp3 = _SIGNED_MP3.search(resp.text)
+    m4a = _SIGNED_M4A.search(resp.text)
+    if mp3:
+        url = html.unescape(mp3.group(1))
+    elif m4a:
+        url = BASE_URL + html.unescape(m4a.group(1).replace("\\/", "/"))
+    else:
+        raise UnexpectedPageError(f"no file URL for {mount_id} {date} {time_z}: {resp.text[:200]!r}")
+    filename = url.split("?")[0].rsplit("/", 1)[-1]
+    return ArchiveFile(mount_id=mount_id, filename=filename, date=date, time=time_z, url=url)
 
 
 def build_archive_url(mount_id: str, date: str, time_z: str) -> str:
@@ -178,13 +219,13 @@ def download_archive_file(archive_file: ArchiveFile,
     return out_path
 
 
-def _record(session, url: str, dest: Path, seconds: int) -> int:
+def _record(session, url: str, dest: Path, seconds: int, timeout) -> int:
     """Write the stream at *url* to *dest* for *seconds*; returns the bytes written.
 
     A failed recording leaves *dest* as it was.
     """
     with network(url):
-        resp = session.get(url, stream=True)
+        resp = session.get(url, stream=True, timeout=timeout)
         resp.raise_for_status()
         content_type = resp.headers.get("Content-Type", "")
         chunks = (c for c in resp.iter_content(chunk_size=4096) if c)
@@ -227,44 +268,48 @@ def stream_live(mount_id: str, dest_path: str, seconds: int = 30,
     dest = Path(dest_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
 
+    t = transport or default_transport()
     try:
         from curl_cffi.requests import Session as CurlSession
     except ImportError:
-        session = (transport or default_transport()).session
+        session = t.session
+        timeout = t.timeout_for(session)
     else:
         session = CurlSession(impersonate="chrome")
-    return _record(session, url, dest, seconds)
+        timeout = t.timeout
+    return _record(session, url, dest, seconds, timeout)
 
 
 def download_range(mount_id: str,
                    date: str,
                    hours: List[int],
                    dest_dir: str,
-                   transport: Optional[Transport] = None) -> List[Path]:
+                   transport: Optional[Transport] = None,
+                   get_token: Optional[Callable[[], str]] = None) -> List[Path]:
     """Download specific hours (UTC) of archive audio for a mount point.
 
     Args:
         mount_id: e.g. "kjfk_app"
         date: "YYYYMMDD"
         hours: list of UTC hours, e.g. [12, 13, 14]
-        dest_dir: local directory to save MP3 files
+        dest_dir: local directory to save the files
+        get_token: returns a new Turnstile token for each form request; see
+            :func:`request_archive_file`. Without it the call raises.
 
     Each hour produces two 30-minute files (HH00Z and HH30Z).
-    Returns the downloaded paths. A half hour that the server does not have
+    Returns the downloaded paths. A file that the server does not have
     (HTTP 404) is skipped; any other failure raises.
     """
+    if get_token is None:
+        raise UnexpectedPageError("the archive gives a file only for its form, which needs a Turnstile "
+                                  "token from a browser: pass get_token")
     t = transport or default_transport()
     paths = []
     for hour in hours:
         for minute in (0, 30):
-            time_z = f"{hour:02d}{minute:02d}Z"
-            url = build_archive_url(mount_id, date, time_z)
-            filename = f"{mount_id}-{date}-{time_z}.mp3"
-            af = ArchiveFile(mount_id=mount_id, filename=filename,
-                             date=date, time=time_z, url=url)
+            af = request_archive_file(mount_id, date, f"{hour:02d}{minute:02d}Z", get_token(), transport=t)
             try:
-                path = download_archive_file(af, dest_dir, transport=t)
-                paths.append(path)
+                paths.append(download_archive_file(af, dest_dir, transport=t))
             except requests.HTTPError as exc:
                 if exc.response is None or exc.response.status_code != 404:
                     raise
