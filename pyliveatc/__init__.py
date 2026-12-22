@@ -1,7 +1,15 @@
 """pyliveatc — Python client for LiveATC.net ATC audio feeds."""
 from .version import __version__
 from .models import ArchiveFile, Feed, Frequency, TopFeed
-from .transport import Transport, default_transport, reset_default_transport, set_delay
+from .transport import (
+    NoFeedsFound,
+    Transport,
+    TransportError,
+    UnexpectedPageError,
+    default_transport,
+    reset_default_transport,
+    set_delay,
+)
 from .scraper import (
     FEED_TYPES,
     fetch_feedindex,
@@ -36,7 +44,7 @@ __all__ = [
     # models
     "ArchiveFile", "Feed", "Frequency", "TopFeed",
     # transport
-    "Transport", "default_transport", "reset_default_transport", "set_delay",
+    "NoFeedsFound", "Transport", "TransportError", "UnexpectedPageError", "default_transport", "reset_default_transport", "set_delay",
     # scraper
     "FEED_TYPES",
     "fetch_feedindex", "fetch_topfeeds", "get_stream_url", "iter_all_feeds",

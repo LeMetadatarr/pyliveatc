@@ -140,6 +140,6 @@ def test_get_stream_url_live(hlisten_kjfk_gnd_live_html):
 def test_get_stream_url_malformed_page_returns_none():
     class _StubTransport:
         def get_text(self, path, params=None, **kwargs):
-            return "<html><body>no audio tag here</body></html>"
+            return "<title>Listening to: KJFK | LiveATC.net</title><body>no audio tag here</body>"
 
     assert get_stream_url("kjfk_gnd", transport=_StubTransport()) is None

@@ -5,7 +5,7 @@ from typing import Iterator, List, Optional
 from bs4 import BeautifulSoup
 
 from .models import Feed, Frequency, TopFeed
-from .transport import Transport, default_transport
+from .transport import NoFeedsFound, Transport, UnexpectedPageError, default_transport, require_liveatc_page
 
 FEED_TYPES = [
     "all",
@@ -138,28 +138,23 @@ def parse_topfeeds_html(html: str) -> List[TopFeed]:
 
 def fetch_topfeeds(transport: Optional[Transport] = None) -> List[TopFeed]:
     t = transport or default_transport()
-    html = t.get_text("/topfeeds.php")
-    return parse_topfeeds_html(html)
+    feeds = parse_topfeeds_html(require_liveatc_page(t.get_text("/topfeeds.php")))
+    if not feeds:
+        raise UnexpectedPageError("no feed read from /topfeeds.php")
+    return feeds
 
 
 # ---------------------------------------------------------------------------
 # Search by ICAO
 # ---------------------------------------------------------------------------
 
-def parse_search_html(html: str) -> List[Feed]:
-    """Parse /search/?icao=XXXX → list of Feed."""
+def _parse_stations(html: str) -> List[Feed]:
     soup = BeautifulSoup(html, "lxml")
-    stations = soup.find_all("table", class_="body")
-    freq_tables = soup.find_all("table", class_="freqTable")
-
     results = []
-    freq_idx = 0
-    for station in stations:
+    for station in soup.find_all("table", class_="body"):
         strong = station.find("strong")
         if not strong:
             continue
-        title = strong.get_text(strip=True)
-
         mount_id = _extract_mount(station)
         if not mount_id:
             continue
@@ -167,14 +162,13 @@ def parse_search_html(html: str) -> List[Feed]:
         font = station.find("font")
         up = font.get_text(strip=True).upper() == "UP" if font else False
 
-        freqs = ()
-        if freq_idx < len(freq_tables):
-            freqs = _parse_freq_table(freq_tables[freq_idx])
-        freq_idx += 1
+        # a station's table is the next one, if that is not another station
+        table = station.find_next("table", class_=["body", "freqTable"])
+        freqs = _parse_freq_table(table) if table and "freqTable" in table["class"] else ()
 
         results.append(Feed(
             mount_id=mount_id,
-            title=title,
+            title=strong.get_text(strip=True),
             up=up,
             frequencies=freqs,
             icao=_icao_from_mount(mount_id),
@@ -183,10 +177,26 @@ def parse_search_html(html: str) -> List[Feed]:
     return results
 
 
+def parse_search_html(html: str) -> List[Feed]:
+    """Parse /search/?icao=XXXX → list of Feed."""
+    return _parse_stations(html)
+
+
+def _is_station_without_feeds(html: str) -> bool:
+    """A page with the table of a station and no trace of a feed."""
+    station = re.search(r"<strong>\s*ICAO:\s*</strong>", html)
+    marks = ("freqTable", "Feed Status", "/archive.php?m=", ".pls", "myHTML5Popup('")
+    return bool(station) and not any(mark in html for mark in marks)
+
+
 def search(icao: str, transport: Optional[Transport] = None) -> List[Feed]:
     t = transport or default_transport()
     html = t.get_text("/search/", params={"icao": icao.upper()})
-    return parse_search_html(html)
+    feeds = parse_search_html(require_liveatc_page(html))
+    if not feeds and not _is_station_without_feeds(html):
+        raise NoFeedsFound(f"no feed read from the search page for {icao!r}: no feed matches, "
+                           "the site blocked the request, or the page layout changed")
+    return feeds
 
 
 # ---------------------------------------------------------------------------
@@ -195,46 +205,17 @@ def search(icao: str, transport: Optional[Transport] = None) -> List[Feed]:
 
 def parse_feedindex_html(html: str) -> List[Feed]:
     """Parse /feedindex.php?type=... → list of Feed."""
-    soup = BeautifulSoup(html, "lxml")
-    stations = soup.find_all("table", class_="body")
-    freq_tables = soup.find_all("table", class_="freqTable")
-
-    results = []
-    freq_idx = 0
-    for station in stations:
-        strong = station.find("strong")
-        if not strong:
-            continue
-        title = strong.get_text(strip=True)
-
-        mount_id = _extract_mount(station)
-        if not mount_id:
-            continue
-
-        font = station.find("font")
-        up = font.get_text(strip=True).upper() == "UP" if font else False
-
-        freqs = ()
-        if freq_idx < len(freq_tables):
-            freqs = _parse_freq_table(freq_tables[freq_idx])
-        freq_idx += 1
-
-        results.append(Feed(
-            mount_id=mount_id,
-            title=title,
-            up=up,
-            frequencies=freqs,
-            icao=_icao_from_mount(mount_id),
-        ))
-
-    return results
+    return _parse_stations(html)
 
 
 def fetch_feedindex(feed_type: str = "all",
                     transport: Optional[Transport] = None) -> List[Feed]:
     t = transport or default_transport()
     html = t.get_text("/feedindex.php", params={"type": feed_type})
-    return parse_feedindex_html(html)
+    feeds = parse_feedindex_html(require_liveatc_page(html))
+    if not feeds:
+        raise UnexpectedPageError(f"no feed read from the {feed_type!r} index")
+    return feeds
 
 
 def iter_feedindex(feed_type: str = "all",
@@ -255,13 +236,12 @@ def get_stream_url(mount_id: str, icao: str = "",
     request carries valid Cloudflare clearance cookies — i.e. when the same
     session already solved the CF challenge on ``www.liveatc.net``.
 
-    Returns the stream URL string, or None if the page was unreachable / unparseable.
+    Returns the stream URL string, or None if the player page holds none. A
+    request that fails or a page that is not LiveATC's raises.
     """
     t = transport or default_transport()
-    try:
-        html = t.get_text("/hlisten.php", params={"mount": mount_id, "icao": icao or mount_id[:4]})
-    except Exception:
-        return None
+    html = require_liveatc_page(
+        t.get_text("/hlisten.php", params={"mount": mount_id, "icao": icao or mount_id[:4]}))
     m = _AUDIO_SRC_RE.search(html)
     if m:
         return m.group(1)
@@ -272,10 +252,7 @@ def iter_all_feeds(transport: Optional[Transport] = None) -> Iterator[Feed]:
     """Yield every feed across all known feed types (deduped by mount_id)."""
     seen = set()
     for feed_type in FEED_TYPES:
-        try:
-            for feed in fetch_feedindex(feed_type, transport=transport):
-                if feed.mount_id not in seen:
-                    seen.add(feed.mount_id)
-                    yield feed
-        except Exception:
-            continue
+        for feed in fetch_feedindex(feed_type, transport=transport):
+            if feed.mount_id not in seen:
+                seen.add(feed.mount_id)
+                yield feed

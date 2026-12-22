@@ -1,1 +1,8 @@
-*.pyc\n__pycache__/\n*.egg-info/\n.pytest_cache/\ndist/\nbuild/
+*.pyc
+__pycache__/
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+.worktrees/

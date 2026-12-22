@@ -85,12 +85,14 @@ def export_all(out_dir: str,
                include_topfeeds: bool = True) -> Dict[str, int]:
     """Crawl feed index and top feeds; write JSONL files + manifest.
 
-    Returns dict of {filename: row_count}.
+    Returns dict of {filename: row_count}. A page that fails raises, and then
+    no manifest is left: the manifest marks a complete export.
     """
     t = transport or default_transport()
     types = feed_types or FEED_TYPES
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    (out / "manifest.json").unlink(missing_ok=True)
 
     counts: Dict[str, int] = {}
 
@@ -98,10 +100,7 @@ def export_all(out_dir: str,
     seen_mounts = set()
     all_feeds: List[Feed] = []
     for feed_type in types:
-        try:
-            feeds = fetch_feedindex(feed_type, transport=t)
-        except Exception:
-            continue
+        feeds = fetch_feedindex(feed_type, transport=t)
         fname = f"feeds_{feed_type.replace('-', '_')}.jsonl"
         n = export_feeds_jsonl(feeds, str(out / fname))
         counts[fname] = n
@@ -116,12 +115,8 @@ def export_all(out_dir: str,
 
     # Top feeds
     if include_topfeeds:
-        try:
-            topfeeds = fetch_topfeeds(transport=t)
-            n = export_topfeeds_jsonl(topfeeds, str(out / "topfeeds.jsonl"))
-            counts["topfeeds.jsonl"] = n
-        except Exception:
-            pass
+        topfeeds = fetch_topfeeds(transport=t)
+        counts["topfeeds.jsonl"] = export_topfeeds_jsonl(topfeeds, str(out / "topfeeds.jsonl"))
 
     # Manifest
     manifest = {"out_dir": str(out), "feed_types": types, "files": counts}
