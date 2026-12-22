@@ -56,6 +56,9 @@ for af in files[:5]:
     print(af.filename, af.url)
 ```
 
+A page that lists no file raises `UnexpectedPageError`. The page of the current
+site has only a form.
+
 ## Resolve the live stream URL
 
 ```python
@@ -77,17 +80,37 @@ for facility in list_archive_facilities()[:5]:
 
 ## Download archive audio
 
+The site gives an archive file only through the form on its archive page, which
+needs a Cloudflare Turnstile token from a browser. The reply of that form is not
+proven: no live reply has been read.
+
+`request_archive_file(mount_id, date, time_z, turnstile_token)` sends the form
+and returns an `ArchiveFile` with the signed URL. `date` is `YYYYMMDD` and
+`time_z` is `HHMMZ`, both in UTC. Each token serves one request. A reply without
+a signed URL raises `UnexpectedPageError`.
+
+```python
+from pyliveatc import download_archive_file, request_archive_file
+
+token = input("cf-turnstile-response from a browser: ")
+file = request_archive_file("kjfk_app", "20260609", "1200Z", token)
+print(download_archive_file(file, "./audio"))
+```
+
+`download_range` gets the two half hours of each hour. It calls `get_token` once
+for each half hour, and it raises `UnexpectedPageError` without `get_token`. It
+skips a file that the server does not have (HTTP 404).
+
 ```python
 from pyliveatc import download_range
 
 paths = download_range(
     mount_id="kjfk_app",
-    date="20260609",    # YYYYMMDD
-    hours=[12, 13],     # UTC hours, each yields 2 x 30-min files
+    date="20260609",
+    hours=[12, 13],
     dest_dir="./audio",
+    get_token=lambda: input("new cf-turnstile-response: "),
 )
-for p in paths:
-    print(p)
 ```
 
 ## Custom transport

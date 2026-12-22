@@ -1,6 +1,6 @@
 ---
 name: pyliveatc
-description: LiveATC.net client — search ATC feeds by airport, browse live streams, list and download archived ATC audio
+description: LiveATC.net client — search ATC feeds by airport, browse live streams, request archived ATC audio with a browser token
 ---
 # pyliveatc
 
@@ -59,12 +59,30 @@ for af in files[:5]:
     print(af.filename, af.url)
 ```
 
-### `download_range(mount_id, date, hours, dest_dir) -> list[Path]`
+A page that lists no file raises `UnexpectedPageError`. The page of the current
+site has only a form.
+
+### `request_archive_file(mount_id, date, time_z, turnstile_token) -> ArchiveFile`
+
+The site gives an archive file only through the form on its archive page, which
+needs a Cloudflare Turnstile token from a browser. The reply of that form is not
+proven: no live reply has been read. Each token serves one request. A
+reply without a signed URL raises `UnexpectedPageError`.
+
+```python
+from pyliveatc import request_archive_file
+file = request_archive_file("kjfk_app", "20260609", "1200Z", token)
+```
+
+### `download_range(mount_id, date, hours, dest_dir, get_token=...) -> list[Path]`
 
 ```python
 from pyliveatc import download_range
-paths = download_range("kjfk_app", "20260609", hours=[12], dest_dir="./audio")
+paths = download_range("kjfk_app", "20260609", hours=[12], dest_dir="./audio",
+                       get_token=lambda: input("new cf-turnstile-response: "))
 ```
+
+It raises `UnexpectedPageError` without `get_token`.
 
 ## Key fields
 
