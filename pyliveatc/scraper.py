@@ -5,7 +5,7 @@ from typing import Iterator, List, Optional
 from bs4 import BeautifulSoup
 
 from .models import Feed, Frequency, TopFeed
-from .transport import Transport, UnexpectedPageError, default_transport, require_liveatc_page
+from .transport import NoFeedsFound, Transport, UnexpectedPageError, default_transport, require_liveatc_page
 
 FEED_TYPES = [
     "all",
@@ -194,7 +194,8 @@ def search(icao: str, transport: Optional[Transport] = None) -> List[Feed]:
     html = t.get_text("/search/", params={"icao": icao.upper()})
     feeds = parse_search_html(require_liveatc_page(html))
     if not feeds and not _is_station_without_feeds(html):
-        raise UnexpectedPageError(f"no feed read from the search page for {icao!r}")
+        raise NoFeedsFound(f"no feed read from the search page for {icao!r}: no feed matches, "
+                           "the site blocked the request, or the page layout changed")
     return feeds
 
 

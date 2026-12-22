@@ -258,3 +258,24 @@ def test_the_command_line_reports_a_refused_connection(monkeypatch, capsys):
         main()
     assert stop.value.code == 1
     assert "Failed to connect" in capsys.readouterr().err
+
+
+def test_a_search_without_a_feed_raises_an_error_that_names_the_causes():
+    import pyliveatc
+
+    with pytest.raises(pyliveatc.NoFeedsFound) as raised:
+        CALLS["search"](_page("<title>Airport Detail: KJFK | LiveATC.net</title>"))
+    assert isinstance(raised.value, pyliveatc.UnexpectedPageError)
+    for cause in ("no feed matches", "blocked the request", "page layout changed"):
+        assert cause in str(raised.value)
+
+
+def test_the_command_line_names_the_causes_without_a_traceback(monkeypatch, capsys):
+    monkeypatch.setattr(transport, "_default_transport",
+                        _page("<title>Airport Detail: ZZZZ | LiveATC.net</title>"))
+    monkeypatch.setattr("sys.argv", ["pyliveatc", "search", "ZZZZ"])
+    with pytest.raises(SystemExit) as stop:
+        main()
+    err = capsys.readouterr().err
+    assert stop.value.code == 1
+    assert err.startswith("error: ") and "no feed matches" in err and "Traceback" not in err

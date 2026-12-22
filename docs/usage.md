@@ -20,6 +20,10 @@ for feed in feeds:
         print(f"  {freq.title}: {freq.frequency}")
 ```
 
+A search that reads no feed raises `NoFeedsFound`, unless the page is a station
+without feeds: no feed matches, the site blocked the request, or the page layout
+changed.
+
 ## Top feeds
 
 ```python
@@ -58,8 +62,8 @@ for af in files[:5]:
 from pyliveatc import get_stream_url
 
 url = get_stream_url("kjfk_gnd", icao="kjfk")
-# "https://s1-bos.liveatc.net/kjfk_gnd" (or None if the page was
-# unreachable/unparseable — see the Access notes in transport.py)
+# "https://s1-bos.liveatc.net/kjfk_gnd", or None if the player page holds no
+# stream URL. A failed request or a page that is not LiveATC's raises.
 ```
 
 ## List archived facilities

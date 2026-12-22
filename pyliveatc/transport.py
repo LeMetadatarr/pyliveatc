@@ -46,6 +46,11 @@ class UnexpectedPageError(RuntimeError):
     "Link Required" page, or a page with new markup."""
 
 
+class NoFeedsFound(UnexpectedPageError):
+    """A search read no feed, from a page that is not a station without feeds.
+    The page does not show which cause applies."""
+
+
 class TransportError(RuntimeError):
     """No answer arrived: a refused connection, a time out, a cut download or a
     bot challenge. An HTTP error status raises :class:`requests.HTTPError`."""
