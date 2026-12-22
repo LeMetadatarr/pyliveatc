@@ -9,7 +9,7 @@ description = "LiveATC.net ATC audio feed client — search, stream, archive dow
 readme = "README.md"
 license = { text = "Apache-2.0" }
 authors = [{ name = "JarbasAi", email = "jarbasai@mailfence.com" }]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
     "unblock_requests",
     "beautifulsoup4",
