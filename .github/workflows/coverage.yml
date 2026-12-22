@@ -12,5 +12,6 @@ jobs:
       python_version: '3.11'
       coverage_source: 'pyliveatc'
       test_path: 'tests/'
+      pytest_args: "-m 'not live'"
       install_extras: ''
       min_coverage: 0
