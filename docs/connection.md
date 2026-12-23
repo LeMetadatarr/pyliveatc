@@ -53,7 +53,7 @@ uv pip install --prerelease=allow ".[stealth]"
 
 ## Anonymous mode
 
-`anon=True` or `PYLIVEATC_ANON` sends each request through a SOCKS5 proxy, the live recording included. It needs the `anon` extra:
+`anon=True` or `PYLIVEATC_ANON` sends each request to LiveATC through a SOCKS5 proxy, the live recording included. The public proxy lists are downloaded directly, without a proxy. It needs the `anon` extra:
 
 ```bash
 uv pip install --prerelease=allow ".[anon]"
@@ -64,7 +64,6 @@ uv pip install --prerelease=allow ".[anon]"
 | The package of the extra is missing | `ImportError` before any request |
 | Mode `flaresolverr` or `wayback` | `ValueError` |
 | Built-in proxy lists | A request to LiveATC goes through a proxy or raises. It does not go direct |
-| A custom SOCKS entry with only an `http` URL | On a redirect to `https`, the host name can still be looked up directly ([anon_requests issue 23](https://github.com/LeMetadatarr/anon_requests/issues/23)) |
 
 ## Time limits
 

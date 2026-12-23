@@ -9,7 +9,7 @@ see: connection.md
 
 ## Record a live stream
 
-`stream_live(mount_id, dest_path, seconds=30)` writes the stream of one feed to a file and returns the number of bytes. It stops after the first block of data that arrives after `seconds`. An answer that is not audio raises `UnexpectedPageError`. An HTTP status of 400 or higher raises `TransportError` with `curl-cffi`, and `requests.HTTPError` without it or with an [anonymous](connection.md#anonymous-mode) transport. A failed recording leaves an older file at `dest_path` as it was.
+`stream_live(mount_id, dest_path, seconds=30)` writes the stream of one feed to a file and returns the number of bytes. It stops after the first block of data that arrives after `seconds`. An answer that is not audio raises `UnexpectedPageError`. An HTTP status of 400 or higher raises `TransportError` with `curl-cffi`, and `requests.HTTPError` without it or with an [anonymous](connection.md#anonymous-mode) transport. A bot challenge with such a status raises `TransportError` in each case. A failed recording leaves an older file at `dest_path` as it was.
 
 With `curl-cffi` installed, the call uses its own session, and takes only the time limit from the `transport` argument. An anonymous transport is used as it is.
 
