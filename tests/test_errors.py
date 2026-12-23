@@ -1,5 +1,8 @@
 """A server error or an odd page raises; it never becomes an empty result. No network."""
 import json
+import pathlib
+import sys
+import types
 
 import pytest
 import requests
@@ -136,19 +139,45 @@ def test_a_station_without_a_table_takes_no_other_table(parse):
     assert [[f.frequency for f in feed.frequencies] for feed in parse(page)] == [[], ["119.1"], []]
 
 
+FORM = (pathlib.Path(__file__).parent / "fixtures" / "archive_kjfk_gnd_live.html").read_text(encoding="utf-8")
+
+
+class Archive(Session):
+    """The saved archive page, a made-up reply to its form, and ``audio(url)``."""
+
+    def __init__(self, audio, answer=None):
+        super().__init__(lambda url, params: _response(body=FORM.encode()) if "archive.php" in url else audio(url))
+        self.answer, self.posted = answer, []
+
+    def post(self, url, data=None, **kwargs):
+        self.posted.append((url, data, kwargs))
+        link = f"https://archive.liveatc.net/kjfk/KJFK-{data['time']}.mp3?md5=a&amp;expires=1"
+        return _response(body=(self.answer or f'<a href="{link}">mp3</a>').encode())
+
+
+def _archive(audio, answer=None):
+    t = _transport(None)
+    t._session = Archive(audio, answer)
+    return t
+
+
+def _range(tmp_path, t):
+    return archive.download_range("kjfk_gnd", "20260609", [12], str(tmp_path), transport=t,
+                                  get_token=lambda: "token")
+
+
 @pytest.mark.parametrize("code", [403, 503])
 def test_a_refused_download_raises(tmp_path, code):
     with pytest.raises(requests.HTTPError):
-        archive.download_range("kjfk_app", "20260609", [12], str(tmp_path), transport=_status(code))
+        _range(tmp_path, _archive(lambda url: _response(code)))
     assert list(tmp_path.iterdir()) == []
 
 
 def test_a_half_hour_that_is_not_there_is_skipped(tmp_path):
-    def reply(url, params):
+    def reply(url):
         return _response(404) if "1200Z" in url else _response(body=MP3, content_type="audio/mpeg")
 
-    paths = archive.download_range("kjfk_app", "20260609", [12], str(tmp_path), transport=_transport(reply))
-    assert [p.name for p in paths] == ["kjfk_app-20260609-1230Z.mp3"]
+    assert [p.name for p in _range(tmp_path, _archive(reply))] == ["KJFK-1230Z.mp3"]
 
 
 @pytest.mark.parametrize("body, content_type", [
@@ -159,9 +188,9 @@ def test_a_half_hour_that_is_not_there_is_skipped(tmp_path):
     (b"", "audio/mpeg"),
 ], ids=["page", "page-labelled-audio", "json", "noise-labelled-text", "empty"])
 def test_a_download_that_is_not_audio_leaves_no_file(tmp_path, body, content_type):
-    t = _transport(lambda url, params: _response(body=body, content_type=content_type))
-    with pytest.raises(transport.UnexpectedPageError):
-        archive.download_range("kjfk_app", "20260609", [12], str(tmp_path), transport=t)
+    t = _archive(lambda url: _response(body=body, content_type=content_type))
+    with pytest.raises(transport.UnexpectedPageError, match="no audio"):
+        _range(tmp_path, t)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -185,10 +214,9 @@ def test_a_live_recording_that_is_not_audio_leaves_no_file(tmp_path, monkeypatch
     assert list(tmp_path.iterdir()) == []
 
 
-def test_the_command_line_says_why_and_exits_with_1(monkeypatch, capsys, tmp_path):
+def test_the_command_line_says_why_and_exits_with_1(monkeypatch, capsys):
     monkeypatch.setattr(transport, "_default_transport", _status(403))
-    monkeypatch.setattr("sys.argv", ["pyliveatc", "download", "kjfk_app", "--date", "20260609",
-                                     "--dest", str(tmp_path)])
+    monkeypatch.setattr("sys.argv", ["pyliveatc", "archive", "kjfk_app"])
     with pytest.raises(SystemExit) as stop:
         main()
     assert stop.value.code == 1
@@ -279,3 +307,74 @@ def test_the_command_line_names_the_causes_without_a_traceback(monkeypatch, caps
     err = capsys.readouterr().err
     assert stop.value.code == 1
     assert err.startswith("error: ") and "no feed matches" in err and "Traceback" not in err
+
+
+def test_the_form_gives_the_signed_file_of_the_selected_facility():
+    t = _archive(None)
+    got = archive.request_archive_file("kjfk_gnd", "20260609", "1200Z", "token", transport=t)
+    [(url, data, kwargs)] = t._session.posted
+    assert url == "https://www.liveatc.net/archive-response.php"
+    assert data == {"date": "20260609", "requrl": "/archive.php?m=kjfk_gnd", "facility": "KJFK-Gnd",
+                    "time": "1200Z", "cf-turnstile-response": "token"}
+    assert got.url == "https://archive.liveatc.net/kjfk/KJFK-1200Z.mp3?md5=a&expires=1"
+    assert got.filename == "KJFK-1200Z.mp3"
+
+
+def test_the_form_reply_can_give_an_m4a():
+    t = _archive(None, answer=r'<script>var AUDIO_URL = "\/archive-cache\/x.m4a?md5=a&expires=1";</script>')
+    got = archive.request_archive_file("kjfk_gnd", "20260609", "1200Z", "token", transport=t)
+    assert got.url == "https://www.liveatc.net/archive-cache/x.m4a?md5=a&expires=1"
+
+
+@pytest.mark.parametrize("answer", ["<div>Verification failed</div>", " "], ids=["refusal", "blank"])
+def test_a_form_reply_without_a_file_raises(answer):
+    with pytest.raises(transport.UnexpectedPageError, match="no file URL"):
+        archive.request_archive_file("kjfk_gnd", "20260609", "1200Z", "token", transport=_archive(None, answer))
+
+
+def test_a_download_without_a_token_sends_no_request(tmp_path):
+    t = _transport(_refused)
+    with pytest.raises(transport.UnexpectedPageError, match="get_token"):
+        archive.download_range("kjfk_gnd", "20260609", [12], str(tmp_path), transport=t)
+
+
+class Recorder(Session):
+    """Keeps the options of each request."""
+
+    def __init__(self):
+        super().__init__(lambda url, params: _response(body=MP3, content_type="audio/mpeg"))
+        self.asked = []
+
+    def get(self, url, params=None, **kwargs):
+        self.asked.append(kwargs)
+        return self.reply(url, params)
+
+    post = get
+
+
+@pytest.mark.parametrize("own, mine, expected", [(None, None, (10.0, 60.0)), (None, 5, 5), (7, 5, 7)],
+                         ids=["default", "transport", "session"])
+def test_each_request_has_a_time_limit(tmp_path, monkeypatch, own, mine, expected):
+    monkeypatch.setitem(__import__("sys").modules, "curl_cffi.requests", None)
+    transport.set_delay(0)
+    t = transport.Transport(timeout=mine) if mine else transport.Transport()
+    t._session = session = Recorder()
+    if own:
+        session.timeout = own
+    t.get("/x")
+    t.post("/x", {})
+    t.get_bytes("https://x")
+    t.stream_bytes("https://x", nbytes=10)
+    archive.stream_live("kjfk_gnd", str(tmp_path / "a.mp3"), seconds=0, transport=t)
+    assert [kwargs["timeout"] for kwargs in session.asked] == [expected] * 5
+
+
+def test_a_curl_recording_has_the_time_limit(tmp_path, monkeypatch):
+    session = Recorder()
+    session.__dict__["timeout"] = 30  # the default of curl_cffi, not of the caller
+    # curl-cffi is an optional extra, so the module is made here
+    curl = types.SimpleNamespace(Session=lambda **kwargs: session)
+    monkeypatch.setitem(sys.modules, "curl_cffi.requests", curl)
+    archive.stream_live("kjfk_gnd", str(tmp_path / "a.mp3"), seconds=0,
+                        transport=transport.Transport(timeout=5))
+    assert session.asked[0]["timeout"] == 5

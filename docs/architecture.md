@@ -20,7 +20,7 @@ User call          Transport                liveatc.net        Parser        Mod
 search("KJFK") → Transport.get_text() → GET /search/?icao=KJFK → parse_search_html() → [Feed, ...]
 fetch_topfeeds()→ Transport.get_text() → GET /topfeeds.php      → parse_topfeeds_html()→ [TopFeed, ...]
 fetch_archive()→  Transport.get_text() → GET /archive.php?m=... → parse_archive_html()→ [ArchiveFile, ...]
-download()     →  Transport.get_bytes()→ GET archive.liveatc.net → write bytes → Path
+download()     →  Transport.get_bytes()→ GET signed URL → write bytes → Path
 ```
 
 ## Transport
@@ -38,7 +38,7 @@ Top feeds page uses a plain `<table>` with numeric rank in the first `<td>`.
 
 ## Archive
 
-Archive filenames encode all metadata: `{mount_id}-{YYYYMMDD}-{HHMM}Z.mp3`. The archive page lists them as `<option>` values. pyliveatc builds the CDN URL directly, without a round-trip: `https://archive.liveatc.net/{mount_id}/{filename}`.
+Archive filenames encode all metadata: `{mount_id}-{YYYYMMDD}-{HHMM}Z.mp3`. A download needs the signed URL from the reply of the archive form, and the form needs a Turnstile token from a browser (`request_archive_file`). `build_archive_url` gives the unsigned address, for reference only.
 
 ---
 [← Usage](usage.md) · [Home](README.md) · [Dataset →](dataset.md)

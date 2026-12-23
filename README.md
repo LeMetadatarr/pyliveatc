@@ -7,7 +7,7 @@ pyliveatc is a Python client library for [LiveATC.net](https://www.liveatc.net).
 - Search feeds by ICAO airport code or ARTCC code.
 - Browse top feeds by live listener count.
 - Browse feeds by category (Class B/D, ARTCC, Europe, Asia, HF, Canada).
-- List and download archived 30-minute MP3 segments.
+- Request archived 30-minute segments through the archive form of the site (not proven, see Usage).
 - Export the feed catalog and archive inventory to JSONL for ML and dataset use.
 
 ## Install
@@ -20,7 +20,7 @@ pip install "pyliveatc[stealth]"   # recommended: curl-cffi TLS impersonation fo
 ## Usage
 
 ```python
-from pyliveatc import search, fetch_topfeeds, download_range
+from pyliveatc import search, fetch_topfeeds
 
 # Find feeds for an airport
 for feed in search("KJFK"):
@@ -29,9 +29,20 @@ for feed in search("KJFK"):
 # Top feeds by listeners
 for tf in fetch_topfeeds()[:5]:
     print(f"#{tf.rank} {tf.title} ({tf.listener_count} listeners)")
+```
 
-# Download last hour of approach audio
-paths = download_range("kjfk_app", "20260609", hours=[12], dest_dir="./audio")
+### Archive audio
+
+The site gives an archive file only through the form on its archive page, which
+needs a Cloudflare Turnstile token from a browser. The reply of that form is not
+proven: no live reply has been read.
+
+```python
+from pyliveatc import download_archive_file, request_archive_file
+
+token = input("cf-turnstile-response from a browser: ")
+file = request_archive_file("kjfk_app", "20260609", "1200Z", token)
+print(download_archive_file(file, "./audio"))
 ```
 
 ## CLI
@@ -44,6 +55,9 @@ python -m pyliveatc archive kjfk_app
 python -m pyliveatc download kjfk_app --date 20260609 --hours 12 --dest ./audio
 python -m pyliveatc dataset --out ./data --types class-b
 ```
+
+`download` always stops with an error, because it has no way to get a token.
+`archive` raises when the page of the mount lists no file.
 
 ## Docs
 
