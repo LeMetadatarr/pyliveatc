@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.8a1](https://github.com/LeMetadatarr/pyliveatc/tree/0.0.8a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pyliveatc/compare/0.0.7a1...0.0.8a1)
+
+**Merged pull requests:**
+
+- fix: hide the signature of a download address in error texts and log lines [\#22](https://github.com/LeMetadatarr/pyliveatc/pull/22) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.0.7a1](https://github.com/LeMetadatarr/pyliveatc/tree/0.0.7a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/pyliveatc/compare/0.0.6a2...0.0.7a1)
