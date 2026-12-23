@@ -22,6 +22,8 @@ Access notes:
     rejected with "Link Required". Automation requires a full browser session
     that can solve the Turnstile widget and submit the archive form.
 """
+import functools
+import inspect
 import logging
 import os
 import re
@@ -152,6 +154,28 @@ def _throttle() -> None:
     _last_request = time.monotonic()
 
 
+def _takes_private(kind: type) -> bool:
+    """Whether ``get(url, private=True)`` of *kind* reaches unblock_requests: a
+    release before 0.4.4a1 or a subclass can lack the argument."""
+    from unblock_requests import CloudflareSession
+
+    def taken(function, *kinds):
+        return any(p.name == "private" or p.kind in kinds
+                   for p in inspect.signature(function).parameters.values())
+
+    subclasses = kind.__mro__[:kind.__mro__.index(CloudflareSession)]
+    return taken(CloudflareSession.request) and all(
+        taken(vars(c)[name], inspect.Parameter.VAR_KEYWORD)
+        for c in subclasses for name in ("get", "request") if name in vars(c))
+
+
+@functools.lru_cache(maxsize=None)
+def _warn_no_private():
+    logging.getLogger(__name__).warning(
+        "the unblock_requests session does not take the argument private: a download goes out "
+        "without the archive fallback. Install 'unblock_requests>=0.4.6a1'")
+
+
 class Transport:
     """Requests-compatible session wrapper with CF bypass and throttling."""
 
@@ -204,6 +228,31 @@ class Transport:
 
         return inner
 
+    def _for(self, url: str):
+        """The session for *url* and its extra arguments. A signed address opens a
+        file for each person who has it, so it never goes to the web archive."""
+        session = self.session
+        if not _SIGNATURE.search(url):
+            return session, {}
+        try:
+            from unblock_requests import CloudflareSession
+        except ImportError:
+            return session, {}
+        inner = session.session if self.anon else session
+        if not isinstance(inner, CloudflareSession):
+            return session, {}
+        if _takes_private(type(inner)):
+            return session, {"private": True}
+        if inner.cf_mode != "wayback" and not inner._do_wayback_fallback():
+            return session, {}
+        _warn_no_private()
+        if self.anon or inner.cf_mode == "wayback":  # anon_requests allows no copy
+            raise RuntimeError("the address is signed, so it is not sent to the Wayback Machine")
+        # another object with the same cookies and headers: pages keep the archive
+        copy = object.__new__(type(inner))
+        copy.__dict__.update(inner.__dict__, wayback_fallback=False)
+        return copy, {}
+
     def timeout_for(self, session):
         """The timeout set on *session*, else that of the transport."""
         return getattr(session, "timeout", None) or self.timeout
@@ -213,7 +262,8 @@ class Transport:
         url = base + path if path.startswith("/") else path
         kwargs.setdefault("timeout", self.timeout_for(self.session))
         with network(url):
-            return self.session.get(url, params=params, **kwargs)
+            session, private = self._for(url)
+            return session.get(url, params=params, **{**kwargs, **private})
 
     def post(self, path: str, data: dict, **kwargs):
         _throttle()
@@ -231,7 +281,8 @@ class Transport:
         _throttle()
         kwargs.setdefault("timeout", self.timeout_for(self.session))
         with network(url):
-            r = self.session.get(url, **kwargs)
+            session, private = self._for(url)
+            r = session.get(url, **{**kwargs, **private})
             r.raise_for_status()
             return r.content
 
@@ -254,12 +305,15 @@ class Transport:
         on d.liveatc.net.  Falls back to the configured session if curl_cffi is
         unavailable or ``anon`` is set.
         """
-        def read(session) -> bytes:
+        def read(session=None) -> bytes:
             _throttle()
             options = dict(kwargs)
             options.setdefault("timeout", self.timeout_for(self.session))
             with network(url):
-                r = session.get(url, stream=True, **options)
+                private = {}
+                if session is None:
+                    session, private = self._for(url)
+                r = session.get(url, stream=True, **{**options, **private})
                 r.raise_for_status()
                 chunks = []
                 got = 0
@@ -272,11 +326,11 @@ class Transport:
             return b"".join(chunks)[:nbytes]
 
         if self.anon:
-            return read(self.session)
+            return read()
         try:
             from curl_cffi.requests import Session as CurlSession
         except ImportError:
-            return read(self.session)
+            return read()
         with CurlSession(impersonate="chrome") as cs:
             return read(cs)
 
