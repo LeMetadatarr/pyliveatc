@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-anon = ["anon_requests"]
+anon = ["anon_requests>=1.0.2a1"]
 stealth = ["curl-cffi"]
 test = ["pytest"]
 

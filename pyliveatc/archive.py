@@ -259,8 +259,8 @@ def stream_live(mount_id: str, dest_path: str, seconds: int = 30,
 
     Uses curl_cffi (Chrome impersonation) for the actual stream connection —
     d.liveatc.net is Cloudflare-protected but curl_cffi bypasses it natively
-    without needing a FlareSolverr session.  Falls back to the provided
-    transport session if curl_cffi is unavailable.
+    without needing a FlareSolverr session.  Uses the transport session if
+    curl_cffi is unavailable or the transport is anonymous.
 
     Returns number of bytes written.
     """
@@ -269,9 +269,13 @@ def stream_live(mount_id: str, dest_path: str, seconds: int = 30,
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     t = transport or default_transport()
-    try:
-        from curl_cffi.requests import Session as CurlSession
-    except ImportError:
+    CurlSession = None
+    if not t.anon:  # only the transport session goes through a proxy
+        try:
+            from curl_cffi.requests import Session as CurlSession
+        except ImportError:
+            pass
+    if CurlSession is None:
         session = t.session
         timeout = t.timeout_for(session)
     else:
