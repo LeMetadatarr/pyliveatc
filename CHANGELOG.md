@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.6a1](https://github.com/LeMetadatarr/pyliveatc/tree/0.0.6a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pyliveatc/compare/0.0.5a1...0.0.6a1)
+
+**Merged pull requests:**
+
+- fix: never connect directly when PYLIVEATC\_ANON is set [\#20](https://github.com/LeMetadatarr/pyliveatc/pull/20) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.0.5a1](https://github.com/LeMetadatarr/pyliveatc/tree/0.0.5a1) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/pyliveatc/compare/0.0.4a2...0.0.5a1)

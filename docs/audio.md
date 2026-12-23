@@ -9,9 +9,9 @@ see: connection.md
 
 ## Record a live stream
 
-`stream_live(mount_id, dest_path, seconds=30)` writes the stream of one feed to a file and returns the number of bytes. It stops after the first block of data that arrives after `seconds`. An answer that is not audio raises `UnexpectedPageError`. A failed recording leaves an older file at `dest_path` as it was.
+`stream_live(mount_id, dest_path, seconds=30)` writes the stream of one feed to a file and returns the number of bytes. It stops after the first block of data that arrives after `seconds`. An answer that is not audio raises `UnexpectedPageError`. An HTTP status of 400 or higher raises `TransportError` with `curl-cffi`, and `requests.HTTPError` without it or with an [anonymous](connection.md#anonymous-mode) transport. A failed recording leaves an older file at `dest_path` as it was.
 
-With `curl-cffi` installed, the call uses its own session. It takes only the time limit from the `transport` argument.
+With `curl-cffi` installed, the call uses its own session, and takes only the time limit from the `transport` argument. An anonymous transport is used as it is.
 
 ```bash
 python -c "import pyliveatc; pyliveatc.stream_live('kjfk_twr', 'tower.mp3', seconds=30)"
@@ -21,7 +21,7 @@ python -c "import pyliveatc; pyliveatc.stream_live('kjfk_twr', 'tower.mp3', seco
 
 The site gives an archive file only through the form on its archive page. The form needs a Cloudflare Turnstile token, which a person gets in a browser. pyliveatc sends the form with your token. This route is not proven: no live reply of the form has been read.
 
-`request_archive_file(mount_id, date, time_z, turnstile_token)` returns an `ArchiveFile` with the signed address. `date` is `YYYYMMDD` and `time_z` is `HHMMZ`, both in UTC. Each token serves one request. A reply without a signed address raises `UnexpectedPageError`.
+`request_archive_file(mount_id, date, time_z, turnstile_token)` returns an `ArchiveFile` with the signed address. `date` is `YYYYMMDD` and `time_z` is `HHMMZ`, both in UTC. `time_z` is one of `pyliveatc.ARCHIVE_TIME_SLOTS`. Each token serves one request. A reply without a signed address raises `UnexpectedPageError`.
 
 The next commands ask you for a token and reach the live site.
 
@@ -40,7 +40,7 @@ print(download_archive_file(file, "./audio"))
 | `list_archive_facilities()` | The facilities of the archive form, as `display_name` and `facility_key`. The key is not a mount identifier |
 | `fetch_archive_listing(mount_id)` | The files that the page of the feed lists. The current page lists none, so it raises `UnexpectedPageError` |
 | `download_archive_file(archive_file, dest_dir)` | Writes one `ArchiveFile` to disk, only when the answer is audio |
-| `build_archive_url(mount_id, date, time_z)` | The unsigned address of one half hour |
+| `build_archive_url(mount_id, date, time_z)` | The unsigned address of one half hour, for reference only. The server rejects it, so `download_archive_file` raises `UnexpectedPageError` |
 | `parse_archive_html(html, mount_id)` | The files that a page you have lists |
 
 ```python

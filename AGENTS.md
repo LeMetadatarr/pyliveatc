@@ -29,7 +29,7 @@ CI checks the examples with `.github/workflows/docs.yml`, which calls the checke
 
 ## Rules
 
-- A plain `pytest` runs the tests that reach the live site. Run tests without a network.
+- A plain `pytest` leaves out the tests that reach the live site. `pytest -m live` runs them.
 - A page that fails raises. Do not turn an error into an empty result.
 - A change of a model field changes the tables in `docs/`.
 - Never edit `pyliveatc/version.py` or `CHANGELOG.md`. The release workflows write them.
