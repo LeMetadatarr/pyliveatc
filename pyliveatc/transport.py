@@ -170,10 +170,9 @@ def _takes_private(kind: type) -> bool:
 
 
 @functools.lru_cache(maxsize=None)
-def _warn_no_private():
-    logging.getLogger(__name__).warning(
-        "the unblock_requests session does not take the argument private: a download goes out "
-        "without the archive fallback. Install 'unblock_requests>=0.4.6a1'")
+def _without_archive(kind: type) -> type:
+    """*kind* with the archive fallback off."""
+    return type(kind.__name__, (kind,), {"_do_wayback_fallback": lambda self: False})
 
 
 class Transport:
@@ -228,11 +227,11 @@ class Transport:
 
         return inner
 
-    def _for(self, url: str):
+    def _for(self, url: str, params=None):
         """The session for *url* and its extra arguments. A signed address opens a
         file for each person who has it, so it never goes to the web archive."""
         session = self.session
-        if not _SIGNATURE.search(url):
+        if not _SIGNATURE.search(url + ("?params" if params else "")):
             return session, {}
         try:
             from unblock_requests import CloudflareSession
@@ -241,17 +240,20 @@ class Transport:
         inner = session.session if self.anon else session
         if not isinstance(inner, CloudflareSession):
             return session, {}
-        if _takes_private(type(inner)):
-            return session, {"private": True}
-        if inner.cf_mode != "wayback" and not inner._do_wayback_fallback():
+        archive_only = inner._resolved_mode() == "wayback"
+        if not archive_only and not inner._do_wayback_fallback():
             return session, {}
-        _warn_no_private()
-        if self.anon or inner.cf_mode == "wayback":  # anon_requests allows no copy
-            raise RuntimeError("the address is signed, so it is not sent to the Wayback Machine")
-        # another object with the same cookies and headers: pages keep the archive
-        copy = object.__new__(type(inner))
-        copy.__dict__.update(inner.__dict__, wayback_fallback=False)
-        return copy, {}
+        if self.anon or archive_only:
+            # anon_requests binds its proxy check to this object: no other can stand in
+            if _takes_private(type(inner)):
+                return session, {"private": True}
+            raise RuntimeError("the address is signed, so it is not sent to the Wayback Machine. "
+                               "With anon, 'unblock_requests>=0.4.6a1' can download it")
+        # ``private`` would also switch PROXY_ON_429 off. The view has the attributes
+        # of the session itself: one curl session, the same cookies and headers.
+        view = object.__new__(_without_archive(type(inner)))
+        view.__dict__ = inner.__dict__
+        return view, {}
 
     def timeout_for(self, session):
         """The timeout set on *session*, else that of the transport."""
@@ -262,7 +264,7 @@ class Transport:
         url = base + path if path.startswith("/") else path
         kwargs.setdefault("timeout", self.timeout_for(self.session))
         with network(url):
-            session, private = self._for(url)
+            session, private = self._for(url, params)
             return session.get(url, params=params, **{**kwargs, **private})
 
     def post(self, path: str, data: dict, **kwargs):
@@ -281,7 +283,7 @@ class Transport:
         _throttle()
         kwargs.setdefault("timeout", self.timeout_for(self.session))
         with network(url):
-            session, private = self._for(url)
+            session, private = self._for(url, kwargs.get("params"))
             r = session.get(url, **{**kwargs, **private})
             r.raise_for_status()
             return r.content
@@ -312,7 +314,7 @@ class Transport:
             with network(url):
                 private = {}
                 if session is None:
-                    session, private = self._for(url)
+                    session, private = self._for(url, kwargs.get("params"))
                 r = session.get(url, stream=True, **{**options, **private})
                 r.raise_for_status()
                 chunks = []
