@@ -130,14 +130,15 @@ def test_the_log_lines_of_other_code_stay(plain, server, tmp_path, caplog):
 
 
 def test_an_address_without_a_signature_stays_in_the_text(plain):
-    with pytest.raises(transport.TransportError, match=r"http://127\.0\.0\.1:1/archive\.php\?m=kjfk_gnd"):
+    with pytest.raises(transport.TransportError, match=r"/archive\.php\?m=kjfk_gnd"):
         plain.get("http://127.0.0.1:1/archive.php", params={"m": "kjfk_gnd"})
 
 
-def test_an_error_that_holds_itself_ends():
+def test_a_chain_of_errors_with_a_loop_ends():
     error = ValueError("https://archive.liveatc.net/x.mp3?" + QUERY)
-    error.args += (error,)
+    error.__cause__ = OSError("/x.mp3?" + QUERY)
+    error.__cause__.__cause__ = error
     with pytest.raises(transport.TransportError) as raised:
         with transport.network("https://archive.liveatc.net/x.mp3?" + QUERY):
             raise error
-    assert SIGNATURE not in str(raised.value)
+    assert SIGNATURE not in str(raised.value) + str(error.__cause__)

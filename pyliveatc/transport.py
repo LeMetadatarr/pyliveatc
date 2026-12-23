@@ -22,11 +22,14 @@ Access notes:
     rejected with "Link Required". Automation requires a full browser session
     that can solve the Turnstile widget and submit the archive form.
 """
+import logging
 import os
 import re
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Optional
+from urllib.parse import urlsplit
 
 import requests
 
@@ -59,15 +62,64 @@ class TransportError(RuntimeError):
     bot challenge. An HTTP error status raises :class:`requests.HTTPError`."""
 
 
+# The query of an audio file is its signature ("?md5=...&expires=..."), also inside another address.
+_SIGNATURE = re.compile(r"(\.(?:mp3|m4a)(?:\?|%3F))[^\s'\"<>]+", re.IGNORECASE)
+#: The address that :func:`network` asks for, for the log lines of the request.
+_asked: ContextVar[Optional[str]] = ContextVar("pyliveatc_asked", default=None)
+
+
+def hide_signature(text: str, url: str = "") -> str:
+    """*text* without the query of *url* and of each audio file."""
+    query = urlsplit(url).query
+    if query:
+        text = text.replace("?" + query, "?***")
+    return _SIGNATURE.sub(r"\1***", text)
+
+
+def _hide_in_error(exc: BaseException, url: str) -> None:
+    """Mask the texts of *exc* and of the errors that it holds: a traceback prints
+    them all. ``exc.request`` and ``exc.response`` keep the real address."""
+    todo, seen = [exc], set()
+    while todo:
+        error = todo.pop()
+        if id(error) in seen:
+            continue
+        seen.add(id(error))
+        error.args = tuple(hide_signature(a, url) if isinstance(a, str) else a for a in error.args)
+        todo += [e for e in (*error.args, error.__cause__, error.__context__) if isinstance(e, BaseException)]
+
+
+class _HideSignature(logging.Filter):
+    """Masks the log lines of a request inside :func:`network`, and no other."""
+
+    def filter(self, record):
+        url = _asked.get()
+        if url is not None:
+            record.msg, record.args = hide_signature(record.getMessage(), url), None
+        return True
+
+
+for _name in ("urllib3.connectionpool", "urllib3.util.retry", "unblock_requests"):
+    logging.getLogger(_name).addFilter(_HideSignature())
+
+
 @contextmanager
 def network(url: str):
-    """Raise :class:`TransportError` for a failure of the request inside."""
+    """Raise :class:`TransportError` for a failure of the request inside.
+
+    No error text and no log line shows the signature of a download address.
+    """
+    token = _asked.set(url)
     try:
         yield
-    except (requests.HTTPError, UnexpectedPageError):
+    except (requests.HTTPError, UnexpectedPageError) as exc:
+        _hide_in_error(exc, url)
         raise
     except Exception as exc:  # requests and curl_cffi share no base class
-        raise TransportError(f"{url}: {exc}") from exc
+        _hide_in_error(exc, url)
+        raise TransportError(f"{hide_signature(url, url)}: {exc}") from exc
+    finally:
+        _asked.reset(token)
 
 
 def require_liveatc_page(html: str) -> str:
