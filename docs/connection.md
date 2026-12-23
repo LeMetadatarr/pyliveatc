@@ -34,7 +34,7 @@ The site answers many programs with a bot challenge. The session is an `unblock_
 | `curl_cffi` (default) | Imitates the TLS of a browser when `curl-cffi` is installed, and uses plain `requests` without it |
 | `requests` | Plain `requests` |
 | `flaresolverr` | Sends the request through a FlareSolverr server, which runs a browser. The solver limit is 120 seconds |
-| `wayback` | Reads the latest copy in the Internet Archive. With no copy it raises `TransportError` |
+| `wayback` | Reads the latest copy in the Internet Archive. With no copy it raises `TransportError`, and so does a signed download address |
 
 Install `curl-cffi` with the `stealth` extra:
 

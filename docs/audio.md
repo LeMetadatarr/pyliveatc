@@ -39,7 +39,7 @@ print(download_archive_file(file, "./audio"))
 | :--- | :--- |
 | `list_archive_facilities()` | The facilities of the archive form, as `display_name` and `facility_key`. The key is not a mount identifier |
 | `fetch_archive_listing(mount_id)` | The files that the page of the feed lists. The current page lists none, so it raises `UnexpectedPageError` |
-| `download_archive_file(archive_file, dest_dir)` | Writes one `ArchiveFile` to disk, only when the answer is audio |
+| `download_archive_file(archive_file, dest_dir)` | Writes one `ArchiveFile` to disk, only when the answer is audio. A signed address never goes to the Internet Archive |
 | `build_archive_url(mount_id, date, time_z)` | The unsigned address of one half hour, for reference only. The server rejects it, so `download_archive_file` raises `UnexpectedPageError` |
 | `parse_archive_html(html, mount_id)` | The files that a page you have lists |
 
