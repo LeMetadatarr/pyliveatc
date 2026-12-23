@@ -53,7 +53,7 @@ uv pip install --prerelease=allow ".[stealth]"
 
 ## Time limits
 
-With `curl-cffi` installed, curl stops a request after 30 seconds. Without it, a request has no time limit ([issue 17](https://github.com/LeMetadatarr/pyliveatc/issues/17)). The FlareSolverr server gets 120 seconds.
+A request has 10 seconds to connect and can have 60 seconds of silence. This is not a limit on a whole stream. `Transport(timeout=...)` changes it.
 
 ---
 [← Audio](audio.md) · [Home](index.md) · [Next →](cli.md)

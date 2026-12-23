@@ -35,6 +35,8 @@ STREAM_BASE = "https://d.liveatc.net"
 
 _ENV = "PYLIVEATC_"
 _DEFAULT_DELAY = float(os.environ.get(f"{_ENV}DELAY", "1.5"))
+#: Seconds to connect, and seconds of silence; not a limit on a whole stream.
+DEFAULT_TIMEOUT = (10.0, 60.0)
 
 _last_request: float = 0.0
 _min_delay: float = _DEFAULT_DELAY
@@ -101,7 +103,9 @@ class Transport:
     """Requests-compatible session wrapper with CF bypass and throttling."""
 
     def __init__(self, mode: Optional[str] = None, anon: bool = False,
-                 flaresolverr_url: Optional[str] = None):
+                 flaresolverr_url: Optional[str] = None,
+                 timeout=DEFAULT_TIMEOUT):
+        self.timeout = timeout
         self._mode = mode or os.environ.get(f"{_ENV}MODE", "curl_cffi")
         self._anon = anon or bool(os.environ.get(f"{_ENV}ANON"))
         raw_fs = flaresolverr_url or os.environ.get(f"{_ENV}FLARESOLVERR", "http://localhost:8191")
@@ -144,11 +148,23 @@ class Transport:
 
         return inner
 
+    def timeout_for(self, session):
+        """The timeout set on *session*, else that of the transport."""
+        return getattr(session, "timeout", None) or self.timeout
+
     def get(self, path: str, params=None, base: str = BASE_URL, **kwargs):
         _throttle()
         url = base + path if path.startswith("/") else path
+        kwargs.setdefault("timeout", self.timeout_for(self.session))
         with network(url):
             return self.session.get(url, params=params, **kwargs)
+
+    def post(self, path: str, data: dict, **kwargs):
+        _throttle()
+        url = BASE_URL + path
+        kwargs.setdefault("timeout", self.timeout_for(self.session))
+        with network(url):
+            return self.session.post(url, data=data, **kwargs)
 
     def get_text(self, path: str, params=None, base: str = BASE_URL, **kwargs) -> str:
         r = self.get(path, params=params, base=base, **kwargs)
@@ -157,6 +173,7 @@ class Transport:
 
     def get_bytes(self, url: str, **kwargs) -> bytes:
         _throttle()
+        kwargs.setdefault("timeout", self.timeout_for(self.session))
         with network(url):
             r = self.session.get(url, **kwargs)
             r.raise_for_status()
@@ -183,8 +200,10 @@ class Transport:
         """
         def read(session) -> bytes:
             _throttle()
+            options = dict(kwargs)
+            options.setdefault("timeout", self.timeout_for(self.session))
             with network(url):
-                r = session.get(url, stream=True, **kwargs)
+                r = session.get(url, stream=True, **options)
                 r.raise_for_status()
                 chunks = []
                 got = 0

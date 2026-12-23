@@ -14,7 +14,7 @@ pyliveatc reads the feed pages of LiveATC.net and returns Python objects. To ins
 | Page | What you get there |
 | :--- | :--- |
 | [Find feeds](client.md) | Calls, fields, errors |
-| [Audio](audio.md) | Live recording and the limits of the archive |
+| [Audio](audio.md) | Live recording and the archive |
 | [Connection](connection.md) | Delay, modes, time limits |
 | [Command line](cli.md) | The commands |
 | [Datasets](dataset.md) | The JSONL export |

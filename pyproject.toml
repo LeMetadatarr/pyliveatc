@@ -26,6 +26,8 @@ Homepage = "https://github.com/LeMetadatarr/pyliveatc"
 Repository = "https://github.com/LeMetadatarr/pyliveatc"
 
 [tool.pytest.ini_options]
+# Live tests are off by default. Run them with: pytest -m live
+addopts = "-m 'not live'"
 markers = [
     "live: hits liveatc.net (network required)",
     "slow: long-running test",

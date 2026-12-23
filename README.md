@@ -7,9 +7,9 @@ verify: python ../.github/scripts/check_examples.py
 see: docs/index.md
 -->
 
-pyliveatc is a Python client for [LiveATC.net](https://www.liveatc.net), which streams air traffic control radio. It searches feeds by airport code, lists feeds by category and by listener count, records a live stream and writes the feed catalogue to JSONL files. It needs no API key.
+pyliveatc is a Python client for [LiveATC.net](https://www.liveatc.net), which streams air traffic control radio. It searches feeds by airport code, lists feeds by category and by listener count, records a live stream and writes the feed catalogue to JSONL files. It can ask for archive files through the form of the site. It needs no API key.
 
-pyliveatc does not get archive files from the current site ([issue 16](https://github.com/LeMetadatarr/pyliveatc/issues/16)). It does not transcribe or play audio.
+An archive file needs a token that a person gets from a form in a browser, and this route is not proven against the live site. See [Audio](docs/audio.md#archive). The library does not transcribe or play audio.
 
 You are responsible for the terms of [LiveATC.net](https://www.liveatc.net).
 
@@ -47,7 +47,7 @@ KXXX Example Ground kxxx_gnd down
 | :--- | :--- |
 | [Documentation index](docs/index.md) | The reading order |
 | [Find feeds](docs/client.md) | Calls, fields, errors |
-| [Audio](docs/audio.md) | Live recording and the limits of the archive |
+| [Audio](docs/audio.md) | Live recording and the archive |
 | [Connection](docs/connection.md) | Delay, modes, time limits |
 | [Command line](docs/cli.md) | The commands |
 | [Datasets](docs/dataset.md) | The JSONL export |

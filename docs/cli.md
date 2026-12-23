@@ -20,8 +20,8 @@ python -m pyliveatc dataset --out ./data --types class-b
 | `topfeeds` | The feeds with the most listeners |
 | `feedindex [--type TYPE]` | The feeds of one category, `all` by default |
 | `dataset [--out DIR] [--types TYPE ...]` | The [export](dataset.md). `DIR` is `./liveatc_data` by default |
-| `archive <mount_id>` | The files that the archive page lists. It fails on the current site ([issue 16](https://github.com/LeMetadatarr/pyliveatc/issues/16)) |
-| `download <mount_id> --date YYYYMMDD [--hours H ...] [--dest DIR]` | The [archive download](audio.md#archive). Hours are UTC, `0` by default, and `DIR` is `./atc_audio` |
+| `archive <mount_id>` | The files that the archive page lists. It stops with an error when the page lists none, as when it holds only the form |
+| `download <mount_id> --date YYYYMMDD [--hours H ...] [--dest DIR]` | Always stops with an error. The [archive](audio.md#archive) form needs a person, and the command cannot take a token |
 
 A request or page error prints `error:` and the cause, and the exit code is 1.
 

@@ -1,6 +1,6 @@
 ---
 name: pyliveatc
-description: Find air traffic control radio feeds and frequencies on LiveATC.net and record a live stream with the pyliveatc library.
+description: Find air traffic control radio feeds and frequencies on LiveATC.net, record a live stream and ask for archive audio with a browser token.
 ---
 # pyliveatc
 
@@ -24,8 +24,9 @@ uv pip install --prerelease=allow .
 | The most popular feeds | `fetch_topfeeds()` |
 | Feeds of a region or class | `fetch_feedindex(feed_type)` |
 | Record the radio | `stream_live(mount_id, path, seconds)` |
+| Get an archive file | `request_archive_file(mount_id, date, time_z, turnstile_token)` |
 
-The pages [Find feeds](docs/client.md) and [Audio](docs/audio.md) give the fields and the errors. The library cannot get archive recordings from the current site.
+The pages [Find feeds](docs/client.md) and [Audio](docs/audio.md) give the fields and the errors. An archive file needs a token that a person gets from a form in a browser. Do not promise an old recording: no live reply of that form has been read.
 
 ## Report the results
 
