@@ -89,5 +89,7 @@ no feed read
 
 `TransportError` and `UnexpectedPageError` are subclasses of `RuntimeError`.
 
+The text of an error and the log lines of a request show `?***` in place of the signature of a download address. The real address is in `error.response.url`, or in `error.__cause__.request.url` for a `TransportError` of `requests`.
+
 ---
 [Home](index.md) · [Next →](audio.md)

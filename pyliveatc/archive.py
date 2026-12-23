@@ -25,7 +25,7 @@ from bs4 import BeautifulSoup
 
 from .models import ArchiveFile
 from .transport import (ARCHIVE_BASE, BASE_URL, Transport, UnexpectedPageError, default_transport,
-                        network, require_liveatc_page)
+                        hide_signature, network, require_liveatc_page)
 
 _ARCHIVE_FILE_RE = re.compile(
     r"([a-zA-Z0-9_]+)-(\d{8})-(\d{4}Z)\.mp3", re.IGNORECASE
@@ -166,7 +166,7 @@ def request_archive_file(mount_id: str, date: str, time_z: str, turnstile_token:
     elif m4a:
         url = BASE_URL + html.unescape(m4a.group(1).replace("\\/", "/"))
     else:
-        raise UnexpectedPageError(f"no file URL for {mount_id} {date} {time_z}: {resp.text[:200]!r}")
+        raise UnexpectedPageError(f"no file URL for {mount_id} {date} {time_z}: {hide_signature(resp.text)[:200]!r}")
     filename = url.split("?")[0].rsplit("/", 1)[-1]
     return ArchiveFile(mount_id=mount_id, filename=filename, date=date, time=time_z, url=url)
 
@@ -211,10 +211,11 @@ def download_archive_file(archive_file: ArchiveFile,
     dest.mkdir(parents=True, exist_ok=True)
     out_path = dest / archive_file.filename
     resp = t.get(archive_file.url)
-    resp.raise_for_status()
+    with network(archive_file.url):
+        resp.raise_for_status()
     data, content_type = resp.content, resp.headers.get("Content-Type", "")
     if not _is_audio(data, content_type):
-        raise UnexpectedPageError(f"no audio at {archive_file.url} ({content_type}): {data[:60]!r}")
+        raise UnexpectedPageError(f"no audio at {hide_signature(archive_file.url, archive_file.url)} ({content_type}): {data[:60]!r}")
     out_path.write_bytes(data)
     return out_path
 
