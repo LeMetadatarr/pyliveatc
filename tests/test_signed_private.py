@@ -1,5 +1,4 @@
 """A signed download address never goes to the web archive. No network."""
-import logging
 import os
 import sys
 
@@ -24,29 +23,40 @@ def reply(body, status=200):
 def net(monkeypatch):
     """The installed release with the archive fallback on. ``archived`` lists what the archive gets."""
     class Net:
-        up, asked, archived = True, [], []
+        up, status, page = True, 200, b"<html>archived</html>"
+        asked, archived, proxied, opened = [], [], [], []
 
-    Net.asked, Net.archived = [], []
+    Net.asked, Net.archived, Net.proxied, Net.opened = [], [], [], []
 
     def live(self, method, url, **kwargs):
         Net.asked.append((url, self.headers.get("X-Mine"), self.cookies.get("mine")))
         if not Net.up:
             raise requests.ConnectionError("refused")
-        return reply(MP3)
+        return reply(MP3, Net.status)
+
+    def curl(self, method, url, **kwargs):
+        if self._curl is None:
+            self._curl = requests.Session()
+            Net.opened.append(self._curl)
+        return live(self, method, url)
 
     def wayback(self, url, *args, **kwargs):
         Net.archived.append(url)
-        return reply(b"<html>archived</html>")
+        return reply(Net.page)
+
+    def proxies(self, method, url, **kwargs):
+        Net.proxied.append(url)
+        return reply(MP3)
 
     monkeypatch.setattr(requests.Session, "request", live)
-    monkeypatch.setattr(unblock_requests.CloudflareSession, "_via_curl", live)
+    monkeypatch.setattr(unblock_requests.CloudflareSession, "_via_curl", curl)
+    monkeypatch.setattr(unblock_requests.CloudflareSession, "_via_proxies", proxies)
     monkeypatch.setattr(unblock_requests.CloudflareSession, "_via_wayback", wayback)
     monkeypatch.setitem(sys.modules, "curl_cffi.requests", None)
     monkeypatch.setenv("UNBLOCK_REQUESTS_WAYBACK_FALLBACK", "1")
+    monkeypatch.delenv("UNBLOCK_REQUESTS_PROXY_ON_429", raising=False)
     monkeypatch.delenv("PYLIVEATC_ANON", raising=False)
     monkeypatch.setattr(transport, "_min_delay", 0)
-    if hasattr(transport, "_warn_no_private"):
-        transport._warn_no_private.cache_clear()
     return Net
 
 
@@ -57,6 +67,9 @@ def old(net, monkeypatch):
         def __init__(self, *, mode=None):
             super().__init__()
             self.cf_mode, self.wayback_fallback = mode, None
+
+        def _resolved_mode(self):
+            return self.cf_mode
 
         def _do_wayback_fallback(self):
             if self.wayback_fallback is not None:
@@ -116,15 +129,56 @@ def test_the_archive_mode_refuses_a_signed_address(request, release, tmp_path):
     assert net.archived == net.asked == [] and list(tmp_path.iterdir()) == []
 
 
-def test_an_old_release_keeps_the_session_and_gives_one_warning(old, caplog):
+@pytest.mark.parametrize("release", ["net", "old"])
+def test_a_download_uses_the_headers_and_cookies_of_the_session(request, release):
+    net = request.getfixturevalue(release)
     t = transport.Transport(mode="requests")
-    t.session.headers["X-Mine"] = "yes"
+    t.get(SIGNED)
+    t.session.headers = {"X-Mine": "yes"}
     t.session.cookies.set("mine", "1")
-    with caplog.at_level(logging.WARNING):
-        t.get(SIGNED)
-        t.get(SIGNED)
-    assert old.asked == [(SIGNED, "yes", "1")] * 2
-    assert len(caplog.records) == 1 and "unblock_requests>=0.4.6a1" in caplog.text
+    t.get(SIGNED)
+    assert net.asked == [(SIGNED, None, None), (SIGNED, "yes", "1")]
+
+
+@pytest.mark.parametrize("fallback", ["", "1"], ids=["archive-off", "archive-on"])
+@pytest.mark.parametrize("mode", ["requests", "curl_cffi"])
+@pytest.mark.parametrize("call", CALLS.values(), ids=CALLS)
+def test_a_rate_limited_download_goes_through_a_proxy(net, monkeypatch, call, mode, fallback):
+    """The user switched ``PROXY_ON_429`` on."""
+    monkeypatch.setenv("UNBLOCK_REQUESTS_PROXY_ON_429", "1")
+    monkeypatch.setenv("UNBLOCK_REQUESTS_WAYBACK_FALLBACK", fallback)
+    net.status = 429
+    assert call(transport.Transport(mode=mode)) == MP3
+    assert net.proxied == [SIGNED] and net.archived == []
+
+
+def test_all_downloads_share_the_curl_session(net):
+    t = transport.Transport(mode="curl_cffi")
+    for call in CALLS.values():
+        call(t)
+    t.get("/search/")
+    assert len(net.opened) == 1 and t.session._curl is net.opened[0]
+
+
+def test_a_signature_in_params_does_not_reach_the_archive(net):
+    net.up = False
+    url, _, query = SIGNED.partition("?")
+    params = dict(p.split("=") for p in query.split("&"))
+    t = transport.Transport(mode="requests")
+    for call in (t.get, t.get_bytes, t.stream_bytes):
+        with pytest.raises(transport.TransportError):
+            call(url, params=params)
+    assert net.archived == []
+
+
+def test_an_archived_text_with_an_id3_tag_leaves_no_file(net, tmp_path):
+    """The archive answers with text in UTF-8, which breaks the frames but keeps the tag."""
+    net.up, net.page = False, (b"ID3\x03\x00" + MP3).decode("utf-8", "replace").encode()
+    assert archive._is_audio(net.page, "")
+    item = ArchiveFile(mount_id="k", filename="x.mp3", date="d", time="t", url=SIGNED)
+    with pytest.raises(transport.TransportError, match="refused"):
+        archive.download_archive_file(item, str(tmp_path), transport=transport.Transport(mode="requests"))
+    assert list(tmp_path.iterdir()) == []
 
 
 class Rotating:
@@ -165,7 +219,7 @@ def test_another_session_gets_no_new_argument(net):
     assert t.get(SIGNED).content == MP3
 
 
-def test_the_archive_cannot_give_audio():
-    """It answers with text in UTF-8, where the first byte of an MP3 frame cannot occur."""
+def test_an_archived_text_without_a_tag_is_not_audio():
+    """The first byte of an MP3 frame cannot occur in UTF-8."""
     archived = MP3.decode("utf-8", "replace").encode("utf-8")
     assert not archive._is_audio(archived, "")
