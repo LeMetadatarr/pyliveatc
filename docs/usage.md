@@ -123,12 +123,16 @@ feeds = search("EGLL", transport=t)
 t.close()
 ```
 
+With `anon=True` or `PYLIVEATC_ANON`, a request goes through a proxy or it
+raises. It never goes direct. A missing `anon` extra raises `ImportError`. The
+modes `flaresolverr` and `wayback` raise `ValueError`.
+
 ## Environment variables
 
 | Variable | Default | Description |
 |---|---|---|
 | `PYLIVEATC_MODE` | `curl_cffi` | Transport mode: `curl_cffi`, `requests`, `flaresolverr`, `wayback` |
-| `PYLIVEATC_ANON` | unset | Set to `1` to enable IP rotation |
+| `PYLIVEATC_ANON` | unset | Set to `1` to send each request through a proxy |
 | `PYLIVEATC_DELAY` | `1.5` | Seconds between requests |
 | `PYLIVEATC_FLARESOLVERR` | `http://localhost:8191` | FlareSolverr URL (without trailing `/v1`) |
 

@@ -8,7 +8,8 @@ Environment variables (prefix PYLIVEATC_):
   PYLIVEATC_MODE        : "flaresolverr" (recommended) | "curl_cffi" | "requests" | "wayback"
   PYLIVEATC_FLARESOLVERR: FlareSolverr base URL, e.g. http://192.168.1.116:8191
                           (do NOT include /v1 — appended automatically by unblock_requests)
-  PYLIVEATC_ANON        : "1" to enable IP rotation via anon_requests
+  PYLIVEATC_ANON        : "1" sends each request through a proxy (extra ``anon``,
+                          modes "curl_cffi" and "requests" only)
   PYLIVEATC_DELAY       : float seconds between requests (default 1.5)
 
 Access notes:
@@ -107,7 +108,7 @@ class Transport:
                  timeout=DEFAULT_TIMEOUT):
         self.timeout = timeout
         self._mode = mode or os.environ.get(f"{_ENV}MODE", "curl_cffi")
-        self._anon = anon or bool(os.environ.get(f"{_ENV}ANON"))
+        self.anon = anon or bool(os.environ.get(f"{_ENV}ANON"))
         raw_fs = flaresolverr_url or os.environ.get(f"{_ENV}FLARESOLVERR", "http://localhost:8191")
         self._flaresolverr_url = _strip_v1(raw_fs)
         self._session = None
@@ -119,6 +120,16 @@ class Transport:
         return self._session
 
     def _make_session(self):
+        if self.anon:
+            # a FlareSolverr browser and the wayback path connect from this address
+            if self._mode in ("wayback", "flaresolverr"):
+                raise ValueError(f"{_ENV}ANON does not work with mode {self._mode!r}")
+            try:
+                from anon_requests import ProxyType, RotatingProxySession
+            except ImportError as exc:
+                raise ImportError(
+                    f"{_ENV}ANON needs anon_requests>=1.0.2a1: pip install 'pyliveatc[anon]'") from exc
+
         if self._mode == "wayback":
             from unblock_requests import CloudflareSession
             return CloudflareSession(mode="wayback")
@@ -136,15 +147,8 @@ class Transport:
             import requests
             inner = requests.Session()
 
-        if self._anon:
-            try:
-                from anon_requests import RotatingProxySession, ProxyType
-                return RotatingProxySession(
-                    proxy_type=ProxyType.SOCKS5,
-                    session_factory=lambda: inner,
-                )
-            except ImportError:
-                pass
+        if self.anon:
+            return RotatingProxySession(proxy_type=ProxyType.SOCKS5, session_factory=lambda: inner)
 
         return inner
 
@@ -196,7 +200,7 @@ class Transport:
 
         Uses curl_cffi (Chrome impersonation) which bypasses Cloudflare natively
         on d.liveatc.net.  Falls back to the configured session if curl_cffi is
-        unavailable.
+        unavailable or ``anon`` is set.
         """
         def read(session) -> bytes:
             _throttle()
@@ -215,6 +219,8 @@ class Transport:
                 r.close()
             return b"".join(chunks)[:nbytes]
 
+        if self.anon:
+            return read(self.session)
         try:
             from curl_cffi.requests import Session as CurlSession
         except ImportError:
