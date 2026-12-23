@@ -37,7 +37,8 @@ Available types: `all`, `class-b`, `class-d`, `us-artcc`, `international-eu`, `i
 
 ### `archive <mount_id>`
 
-List available archive files for a mount point.
+List the archive files that the page of a mount point lists. It stops with an
+error when the page lists none, as when the page holds only the form.
 
 ```bash
 python -m pyliveatc archive kjfk_app
@@ -45,7 +46,9 @@ python -m pyliveatc archive kjfk_app
 
 ### `download <mount_id> --date DATE [--hours H...] [--dest DIR]`
 
-Download 30-minute archive segments.
+This command always stops with an error: the archive form needs a token from a
+browser, and the command has no way to get one. In Python, use `download_range`
+with `get_token`. See [Usage](usage.md#download-archive-audio).
 
 ```bash
 python -m pyliveatc download kjfk_app --date 20260609 --hours 12 13 --dest ./audio

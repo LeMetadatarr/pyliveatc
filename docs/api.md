@@ -5,7 +5,7 @@
 | Base | Purpose |
 |------|---------|
 | `https://www.liveatc.net` | Main site (Cloudflare-protected) |
-| `https://archive.liveatc.net` | Archive MP3 files (direct CDN) |
+| `https://archive.liveatc.net` | Archive MP3 files (signed URLs) |
 | `http://d.liveatc.net` | Live Icecast2 MP3 streams |
 
 ## Pages
@@ -71,13 +71,14 @@ exposes a `facility` / `time` `<select>` form (facility keys like
 `KJFK-GndTwr`, not mount ids) that must be POSTed through a
 Turnstile-protected flow to resolve a download link — see
 `pyliveatc/archive.py`'s module docstring. Against the current page,
-`parse_archive_html()` correctly returns an empty list rather than
-fabricating URLs; direct archive downloads instead rely on the
-well-known CDN URL pattern below.
+`parse_archive_html()` returns an empty list and `fetch_archive_listing()`
+raises `UnexpectedPageError`. A file URL comes only from the reply of the form:
+see `request_archive_file()`, which needs a token from a browser.
 
 ## Archive CDN
 
-Direct MP3 URL pattern:
+The path of an MP3 file has this form. The server rejects it without the
+`md5` and `expires` values that the reply of the form holds (`Link Required`):
 ```
 https://archive.liveatc.net/{mount_id}/{mount_id}-{YYYYMMDD}-{HHMM}Z.mp3
 ```

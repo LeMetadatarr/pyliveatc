@@ -100,7 +100,7 @@ It raises `UnexpectedPageError` without `get_token`.
 - Cloudflare-protected — requires `unblock_requests` (bundled dependency)
 - Rate-limit: 1.5s between requests by default (`PYLIVEATC_DELAY` env var)
 - Live streams at `http://d.liveatc.net/{mount_id}` are Icecast2 MP3 (16 kbps, 22050 Hz, mono)
-- Archive files are 30-minute segments at `https://archive.liveatc.net/`
+- Archive files are 30-minute segments. A download needs the signed URL from the reply of the archive form
 - Third-party embedding of live streams is prohibited per LiveATC ToS; use for personal/research access
 
 ## Speaking results (accessibility)
