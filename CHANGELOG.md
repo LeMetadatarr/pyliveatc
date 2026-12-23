@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.5a1](https://github.com/LeMetadatarr/pyliveatc/tree/0.0.5a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pyliveatc/compare/0.0.4a2...0.0.5a1)
+
+**Merged pull requests:**
+
+- fix: get archive files through the form, and time out requests [\#19](https://github.com/LeMetadatarr/pyliveatc/pull/19) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.0.4a2](https://github.com/LeMetadatarr/pyliveatc/tree/0.0.4a2) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/pyliveatc/compare/0.0.4a1...0.0.4a2)
