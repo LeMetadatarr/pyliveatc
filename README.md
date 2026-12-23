@@ -1,73 +1,59 @@
 # pyliveatc
+<!-- agent-hint
+covers: what pyliveatc is, how to install it and one first request
+source: pyliveatc/__init__.py, pyliveatc/scraper.py, pyliveatc/transport.py, pyproject.toml
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: docs/index.md
+-->
 
-pyliveatc is a Python client library for [LiveATC.net](https://www.liveatc.net). It finds and downloads live and archived Air Traffic Control audio feeds.
+pyliveatc is a Python client for [LiveATC.net](https://www.liveatc.net), which streams air traffic control radio. It searches feeds by airport code, lists feeds by category and by listener count, records a live stream and writes the feed catalogue to JSONL files. It can ask for archive files through the form of the site. It needs no API key.
 
-## Features
+An archive file needs a token that a person gets from a form in a browser, and this route is not proven against the live site. See [Audio](docs/audio.md#archive). The library does not transcribe or play audio.
 
-- Search feeds by ICAO airport code or ARTCC code.
-- Browse top feeds by live listener count.
-- Browse feeds by category (Class B/D, ARTCC, Europe, Asia, HF, Canada).
-- Request archived 30-minute segments through the archive form of the site (not proven, see Usage).
-- Export the feed catalog and archive inventory to JSONL for ML and dataset use.
+You are responsible for the terms of [LiveATC.net](https://www.liveatc.net).
 
 ## Install
 
-```bash
-pip install pyliveatc
-pip install "pyliveatc[stealth]"   # recommended: curl-cffi TLS impersonation for CF bypass
-```
-
-## Usage
-
-```python
-from pyliveatc import search, fetch_topfeeds
-
-# Find feeds for an airport
-for feed in search("KJFK"):
-    print(feed.title, "-", feed.stream_url)
-
-# Top feeds by listeners
-for tf in fetch_topfeeds()[:5]:
-    print(f"#{tf.rank} {tf.title} ({tf.listener_count} listeners)")
-```
-
-### Archive audio
-
-The site gives an archive file only through the form on its archive page, which
-needs a Cloudflare Turnstile token from a browser. The reply of that form is not
-proven: no live reply has been read.
-
-```python
-from pyliveatc import download_archive_file, request_archive_file
-
-token = input("cf-turnstile-response from a browser: ")
-file = request_archive_file("kjfk_app", "20260609", "1200Z", token)
-print(download_archive_file(file, "./audio"))
-```
-
-## CLI
+You need Python 3.11 or later. Install from a clone. The project `pyliveatc` on PyPI is a package of another author, so `pip install pyliveatc` does not install this library.
 
 ```bash
-python -m pyliveatc search KJFK
-python -m pyliveatc topfeeds
-python -m pyliveatc feedindex --type international-eu
-python -m pyliveatc archive kjfk_app
-python -m pyliveatc download kjfk_app --date 20260609 --hours 12 --dest ./audio
-python -m pyliveatc dataset --out ./data --types class-b
+git clone https://github.com/LeMetadatarr/pyliveatc
+cd pyliveatc
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow .
 ```
 
-`download` always stops with an error, because it has no way to get a token.
-`archive` raises when the page of the mount lists no file.
+## Quickstart
 
-## Docs
+The output comes from [synthetic pages](docs/fixtures/README.md).
 
-See [`docs/`](docs/) for the full API reference, usage examples, architecture notes, and dataset documentation.
+```python
+import pyliveatc
 
-## Related projects
+for feed in pyliveatc.search("kxxx"):
+    print(feed.title, feed.mount_id, "up" if feed.up else "down")
+```
 
-- [LeMetadatarr/unblock_requests](https://github.com/LeMetadatarr/unblock_requests): the `requests.Session` subclass pyliveatc uses to bypass Cloudflare.
-- [LeMetadatarr/anon_requests](https://github.com/LeMetadatarr/anon_requests): the optional anonymity layer behind the `anon` extra's IP rotation.
+```text
+KXXX Example Tower kxxx_twr up
+KXXX Example Ground kxxx_gnd down
+```
+
+## Documentation
+
+| Page | What you get there |
+| :--- | :--- |
+| [Documentation index](docs/index.md) | The reading order |
+| [Find feeds](docs/client.md) | Calls, fields, errors |
+| [Audio](docs/audio.md) | Live recording and the archive |
+| [Connection](docs/connection.md) | Delay, modes, time limits |
+| [Command line](docs/cli.md) | The commands |
+| [Datasets](docs/dataset.md) | The JSONL export |
+
+The scripts in [examples/](examples/) reach the live site.
 
 ## License
 
-Apache-2.0
+The code is Apache-2.0.

@@ -98,7 +98,7 @@ def main():
     p_arch = sub.add_parser("archive", help="List archive files for a mount")
     p_arch.add_argument("mount_id")
 
-    p_dl = sub.add_parser("download", help="Download archive MP3 files")
+    p_dl = sub.add_parser("download", help="Always fails: the site asks for a form that a person must solve")
     p_dl.add_argument("mount_id")
     p_dl.add_argument("--date", required=True, help="YYYYMMDD")
     p_dl.add_argument("--hours", nargs="+", type=int, default=[0],

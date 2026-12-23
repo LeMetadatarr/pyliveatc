@@ -1,0 +1,39 @@
+[
+ {
+  "url": "https://www.liveatc.net/search/",
+  "query": {
+   "icao": "KXXX"
+  },
+  "status": 200,
+  "body": "<html><head><title>Example | LiveATC.net</title></head><body><table class='body'><tr><td><strong>KXXX Example Tower</strong> <font>UP</font> <a href='/archive.php?m=kxxx_twr'>archive</a></td></tr></table><table class='freqTable'><tr><th>Function</th><th>Frequency</th></tr><tr><td>Tower</td><td>118.000</td></tr></table><table class='body'><tr><td><strong>KXXX Example Ground</strong> <font>DOWN</font> <a href='/archive.php?m=kxxx_gnd'>archive</a></td></tr></table></body></html>"
+ },
+ {
+  "url": "https://www.liveatc.net/search/",
+  "query": {
+   "icao": "KNONE"
+  },
+  "status": 200,
+  "body": "<html><head><title>Example | LiveATC.net</title></head><body></body></html>"
+ },
+ {
+  "url": "https://www.liveatc.net/search/",
+  "query": {
+   "icao": "KDOWN"
+  },
+  "status": 500,
+  "body": ""
+ },
+ {
+  "url": "https://www.liveatc.net/feedindex.php",
+  "query": {
+   "type": "hf"
+  },
+  "status": 200,
+  "body": "<html><head><title>Example | LiveATC.net</title></head><body><table class='body'><tr><td><strong>KXXX Example Tower</strong> <font>UP</font> <a href='/archive.php?m=kxxx_twr'>archive</a></td></tr></table><table class='freqTable'><tr><th>Function</th><th>Frequency</th></tr><tr><td>Tower</td><td>118.000</td></tr></table><table class='body'><tr><td><strong>KXXX Example Ground</strong> <font>DOWN</font> <a href='/archive.php?m=kxxx_gnd'>archive</a></td></tr></table></body></html>"
+ },
+ {
+  "url": "https://www.liveatc.net/topfeeds.php",
+  "status": 200,
+  "body": "<html><head><title>Example | LiveATC.net</title></head><body><table class='topTable'><tr><td>1</td><td>250</td><td><a href='/archive.php?m=kxxx_twr'>KXXX Example Tower</a></td></tr></table></body></html>"
+ }
+]
